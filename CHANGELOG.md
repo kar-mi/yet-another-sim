@@ -15,13 +15,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Started; outside the simulator it queues the spotlights for the next live entry.
 - Replays moved out of the lobby. The session host now opens them from a new play-icon button in
   the top-right toolbar, without leaving the session or giving up their claimed slot.
-- Upgraded the pinned Bun toolchain to 1.4.2 (Docker image, `packageManager`, `@types/bun`).
+- Upgraded the pinned Bun toolchain to 1.5.0 (Docker image, `packageManager`, `@types/bun`). Styles
+  now target Chrome/Edge 111, Firefox 114 and Safari 16.4 or newer.
+- The Docker image is built in stages and no longer ships Babylon.js or other client-only packages.
+- `bun run typecheck` uses `bun check`; the `typescript` dependency is gone.
 - Replay files are now read as a stream, record by record, instead of being loaded whole. Listing
   replays no longer retains any frames, cutting the memory a long pull needs to summarize.
 
 ### Added
 
-- `bun run test:parallel` (engine + client across 4 workers, server suite serial) and
+- `bun run test:parallel` (everything but the server suite across 4 workers) and
   `bun run build:analyze` (production build plus a Markdown module-graph report in `.analyze/`).
 
 ## [0.6.0] - 2026-07-06

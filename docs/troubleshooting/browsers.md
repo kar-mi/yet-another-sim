@@ -12,6 +12,11 @@ turn up most often, and in practice they usually share a single cause: the brows
 to rendering the 3D scene on the CPU instead of the GPU. Start there before assuming the problem is
 your hardware or your connection.
 
+## Browser versions
+
+Styles are built for **Chrome or Edge 111, Firefox 114, Safari 16.4**, or newer. An older browser may
+show a broken layout; update it before trying anything else.
+
 ## Symptoms and where to look
 
 | What you see | Most likely area |
