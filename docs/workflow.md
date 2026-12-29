@@ -9,7 +9,7 @@ If you only want to author encounters (not change code), start with
 
 ## Prerequisites
 
-- [Bun](https://bun.sh/) **1.4.2** (the runtime, package manager, bundler, and test runner — no Node
+- [Bun](https://bun.sh/) **1.5.0** (the runtime, package manager, bundler, and test runner — no Node
   toolchain needed). This is the version pinned by `packageManager` in `package.json` and by the
   Docker image; `bun upgrade` if `bun --version` reports anything older.
 - For deployment only: Docker + Docker Compose.
@@ -33,9 +33,9 @@ press play.
 | Command            | What it does |
 |--------------------|--------------|
 | `bun run dev`      | Runs `src/server/server.ts` with `BUILD_ON_START=1`, building the client bundle before serving it. |
-| `bun run typecheck`| `tsc --noEmit` — strict type checking across `src/**` and `docs-site/**`. |
+| `bun run typecheck`| `bun check` — strict type checking across `src/**` and `docs-site/**`, using Bun's built-in TypeScript checker (no `typescript` package). |
 | `bun test`         | Runs the engine + server test suites (`*.test.ts`). |
-| `bun test:parallel`| Same suites, but engine + client run across 4 worker processes; server tests stay serial. |
+| `bun run test:parallel`| Same suites, but everything except `src/server` runs across 4 worker processes; server tests stay serial. CI uses this. |
 | `bun run build`    | Produces a standalone client bundle in `.bundle/` (the production path). |
 | `bun run start`    | Runs `src/server/server.ts` and serves the prebuilt `.bundle/`. |
 | `bun run build:analyze` | Production build into the gitignored `.analyze/`, plus a Markdown module-graph report at `.analyze/bundle.md`. |
@@ -162,10 +162,12 @@ after any engine change.
 
 ### Running tests in parallel
 
-`bun test` runs serially and stays the default. `bun run test:parallel` splits the engine and client
-suites across four worker processes and then runs the server suite serially, because
+`bun test` runs serially and stays the default. `bun run test:parallel` splits every
+suite except the server one across four worker processes and then runs the server suite serially, because
 `src/server/logger.ts` opens a `FileSink` on `logs/sim.log` at import time — several workers importing
-it would append to the same file concurrently. Both commands cover the same 61 files.
+it would append to the same file concurrently. Both commands must cover
+the same files: `test:parallel` lists its folders explicitly, so add any new folder containing tests
+to it in `package.json`.
 
 Bun can order files by past duration: write per-file timings once and reuse them so the slowest files
 start first.
@@ -196,8 +198,10 @@ once, so each worker only serves the prebuilt bundle.
 
 ### Container
 
-The app ships as a Docker image (`Dockerfile`, based on `oven/bun:1.4.2` — keep it in step with
-`packageManager`). The tracked
+The app ships as a Docker image (`Dockerfile`, based on `oven/bun:1.5.0` — keep it in step with
+`packageManager`). It builds the client in a full-dependency stage, then copies the bundle into a
+slim runtime stage that installs only `dependencies`. Packages the server needs at runtime therefore
+belong in `dependencies`; client-only ones such as Babylon.js belong in `devDependencies`. The tracked
 `docker-compose.yml` is the local single-worker stack.
 
 - **Windows / local:** create `.env` from `.env.example`, set `METRICS_TOKEN` (the tracked Compose

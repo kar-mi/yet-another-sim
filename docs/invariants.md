@@ -162,7 +162,7 @@ segment prefix or exact label:
   restores them. `RegisterAnimatable()` does the same for the animation runtime; without it every
   animated GLB fails with "Cannot set properties of undefined (setting 'weight')". Together with
   `--ignore-dce-annotations` these cost only about 60 KB of the ~4.7 MB bundle (measured with
-  `build:analyze` on Bun 1.4.2), so they stay.
+  `build:analyze` on Bun 1.5.0), so they stay.
 - The canvas renders at device pixel ratio capped at 2. `skipPointerMovePicking` is on because
   nothing is pickable.
 - **Pointer lock:** the first pointer move after lock carries the cursor warp to screen center;
