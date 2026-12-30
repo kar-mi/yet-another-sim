@@ -195,13 +195,13 @@ export function launchAirtime(height: number): number {
   return (2 * Math.sqrt(2 * GRAVITY * height)) / GRAVITY;
 }
 
-function shuffledEffects(specs: EffectSpec[], randInt: (n: number) => number): EffectSpec[] {
-  const shuffled = specs.slice();
-  for (let i = shuffled.length - 1; i > 0; i--) {
+export function shuffled<T>(items: readonly T[], randInt: (n: number) => number): T[] {
+  const out = items.slice();
+  for (let i = out.length - 1; i > 0; i--) {
     const j = randInt(i + 1);
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    [out[i], out[j]] = [out[j], out[i]];
   }
-  return shuffled;
+  return out;
 }
 
 export function balancedEffectOrders(specs: EffectSpec[], count: number, randInt: (n: number) => number): EffectSpec[][] {
@@ -211,16 +211,12 @@ export function balancedEffectOrders(specs: EffectSpec[], count: number, randInt
     const offset = (start + index) % specs.length;
     return [...specs.slice(offset), ...specs.slice(0, offset)];
   });
-  for (let i = orders.length - 1; i > 0; i--) {
-    const j = randInt(i + 1);
-    [orders[i], orders[j]] = [orders[j], orders[i]];
-  }
-  return orders;
+  return shuffled(orders, randInt);
 }
 
 export function effectsForMechanic(mechanic: ActiveMechanic, randInt: (n: number) => number): EffectSpec[] {
   if (!mechanic.applyEffects) return mechanic.applyEffect ? [mechanic.applyEffect] : [];
   const specs = mechanic.applyEffects.effects.slice();
-  if (mechanic.applyEffects.order === "shuffle") return shuffledEffects(specs, randInt);
+  if (mechanic.applyEffects.order === "shuffle") return shuffled(specs, randInt);
   return specs;
 }

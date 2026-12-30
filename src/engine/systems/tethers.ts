@@ -42,7 +42,7 @@ export function resolveTethers(ctx: TickContext): {
   pendingTethers: PendingTether[];
   blackHoleTetherOrder: Record<string, Vec2[]>;
 } {
-  const { players, log, time } = ctx;
+  const { players, time } = ctx;
 
   const blackHoleTetherOrder: Record<string, Vec2[]> = { ...ctx.world.blackHoleTetherOrder };
   const orbPos = ({ entity: id, order }: TetherOrbRef): Vec2 => {

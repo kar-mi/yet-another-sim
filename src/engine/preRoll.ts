@@ -88,41 +88,6 @@ function rotateTowerWaves(
   return { events: result as RaidDef["events"], rngState: nextState };
 }
 
-function applyOrderSwap(
-  events: RaidDef["events"],
-  orderSwap: NonNullable<RaidDef["optionals"]>["orderSwap"] | undefined,
-  rngState: number,
-  decisions: PreRollDecisions,
-  constraints: RngConstraints,
-): { events: RaidDef["events"]; rngState: number } {
-  if (!orderSwap?.rng) return { events, rngState };
-
-  const roll = nextRandom(rngState);
-  const swap = selected("order-swap", roll.value < 0.5 ? 1 : 0, constraints, decisions);
-  if (swap === 0) return { events, rngState: roll.state };
-
-  const [groupA, groupB] = orderSwap.groups;
-  const idsA = new Set(groupA);
-  const idsB = new Set(groupB);
-  const swapA = new Map(groupA.map((id, i) => [id, groupB[i]]));
-  const swapB = new Map(groupB.map((id, i) => [id, groupA[i]]));
-  const byId = new Map(events.map(e => [e.id, e]));
-  const eventA = events.find(e => e.id === groupA[0] && "telegraph" in e);
-  const eventB = events.find(e => e.id === groupB[0] && "telegraph" in e);
-  if (!eventA || !eventB || !("telegraph" in eventA) || !("telegraph" in eventB)) {
-    return { events, rngState: roll.state };
-  }
-
-  const result = events.map(e => {
-    const paired = byId.get(swapA.get(e.id) ?? swapB.get(e.id) ?? "");
-    const showCastBar = paired && "showCastBar" in paired ? { showCastBar: paired.showCastBar } : {};
-    if (idsA.has(e.id) && "telegraph" in e) return { ...e, t: eventB.t, telegraph: eventB.telegraph, ...showCastBar };
-    if (idsB.has(e.id) && "telegraph" in e) return { ...e, t: eventA.t, telegraph: eventA.telegraph, ...showCastBar };
-    return e;
-  });
-  return { events: result as RaidDef["events"], rngState: roll.state };
-}
-
 function shuffleEventTimes(
   events: RaidDef["events"],
   timeShuffle: NonNullable<RaidDef["optionals"]>["timeShuffle"] | undefined,
@@ -502,8 +467,7 @@ export function preRollRaid(raid: RaidDef, seed: number, constraints: RngConstra
   const { events: rotatedEvents, rngState: afterTowerRngState } = rotateTowerWaves(raid.events, raid.optionals?.towerRng, afterCrystalRngState, decisions, constraints);
   const { labels, rngState: afterLabelRngState } = buildLabelPlan(raid.optionals?.combinations?.labels, afterTowerRngState, decisions, constraints);
   const { endingOffsets, endingNames, rngState: afterEndingRngState } = buildEndingPlan(raid.optionals?.combinations?.endings, afterLabelRngState, decisions, constraints);
-  const { events: swappedEvents, rngState: afterOrderSwapRngState } = applyOrderSwap(rotatedEvents, raid.optionals?.orderSwap, afterEndingRngState, decisions, constraints);
-  const { events: shuffledEvents, rngState: afterTimeShuffleRngState } = shuffleEventTimes(swappedEvents, raid.optionals?.timeShuffle, afterOrderSwapRngState, decisions, constraints);
+  const { events: shuffledEvents, rngState: afterTimeShuffleRngState } = shuffleEventTimes(rotatedEvents, raid.optionals?.timeShuffle, afterEndingRngState, decisions, constraints);
   const { events: sweptEvents, rngState: afterDivebombSweepRngState } = rotateDivebombSweep(shuffledEvents, raid.optionals?.divebombSweep, afterTimeShuffleRngState, decisions, constraints);
   const { events: selectedEvents, rngState: afterEventSetRngState } = applyEventSets(sweptEvents, raid.optionals?.combinations?.eventSets, afterDivebombSweepRngState, decisions, constraints);
   const { placed: blackHoles, rngState: afterBlackHoleRngState } = placeBlackHoles(raid.entities, afterEventSetRngState, decisions, constraints);

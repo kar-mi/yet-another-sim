@@ -3,7 +3,7 @@ import { tick } from "../sim";
 import { createWorld } from "../world";
 import { DPS_HP, HEALER_HP, TANK_HP } from "./constants";
 import type { Intents } from "@model/types";
-import { HUMAN, baseRaid, byId, effect, human, loadRaid, noMove, roster, runTicks, withEffect } from "./helpers";
+import { HUMAN, baseRaid, effect, human, loadRaid, noMove, roster, runTicks, withEffect } from "./helpers";
 import type { Vec } from "./helpers";
 
 test("toggleInvincibility intent flips the flag", () => {

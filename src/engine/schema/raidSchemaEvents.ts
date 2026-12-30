@@ -201,10 +201,9 @@ const LineLinkEventSchema = z.strictObject({
   }
 });
 
-const TowerVisualSchema = z.object({
+const TowerVisualSchema = z.strictObject({
   pillar: z.boolean().optional(),
   countCircles: z.boolean().optional(),
-  fallingCylinder: z.boolean().optional(),
   fallingObject: z.enum(["cylinder", "sphere", "box"]).optional(),
   groundStyle: z.enum(["standard", "tank"]).optional(),
   cylinderColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),

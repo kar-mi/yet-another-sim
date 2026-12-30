@@ -10,7 +10,6 @@ export interface TickContext {
 
   players: Player[];
   bosses: Boss[];
-  boss: Boss;
   log: LogEntry[];
   readonly avoidableSources: Record<string, true>;
   groupChoices: Record<string, number>;
@@ -37,7 +36,6 @@ export function createTickContext(world: World, intents: Intents, dt: number): T
     previousTime: world.time,
     players: world.players.map(p => ({ ...p })),
     bosses,
-    boss: bosses[0]!,
     log: world.log.slice(),
     avoidableSources: world.avoidableSources,
     groupChoices: { ...world.groupChoices },

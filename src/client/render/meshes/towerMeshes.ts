@@ -96,7 +96,7 @@ export function createTowerMeshes(scene: Scene, tower: ActiveTower): TowerMeshes
   }
 
   let fallingObject: { mesh: Mesh; mat: StandardMaterial; floorY: number } | undefined;
-  const fallingKind = tower.visual.fallingObject ?? (tower.visual.fallingCylinder ? "cylinder" : undefined);
+  const fallingKind = tower.visual.fallingObject;
   if (fallingKind) {
     const cylColor = parseColor(tower.visual.cylinderColor);
     const size = tower.visual.cylinderThickness ?? Math.min(1.6, tower.radius * 0.6);

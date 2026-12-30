@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `bun run typecheck` uses `bun check`; the `typescript` dependency is gone.
 - Replay files are now read as a stream, record by record, instead of being loaded whole. Listing
   replays no longer retains any frames, cutting the memory a long pull needs to summarize.
+- Removed the unused `optionals.orderSwap` raid option and the `fallingCylinder` tower visual; use
+  `fallingObject: cylinder`. Unknown keys under `optionals` and a tower's `visual` are now rejected.
 
 ### Added
 

@@ -1,5 +1,6 @@
 import type { Scene } from "@babylonjs/core/scene";
 import type { ActiveMechanic } from "@model/types";
+import { clamp01 } from "@shared/math";
 import { moverPosition } from "@model/mover";
 import { createElementGlyph, type ElementGlyphHandle } from "@effects/babylon";
 
@@ -36,7 +37,7 @@ export class ElementGlyphLayer {
         const pos = moverPosition(m.mover, m.shape.center, m.resolveAt, time);
         handle.root.position.x = pos.x;
         handle.root.position.z = pos.z;
-        handle.root.scaling.setAll(MOVING_SCALE * Math.min(1, Math.max(0, (time - m.telegraphStart) / GROW_IN)));
+        handle.root.scaling.setAll(MOVING_SCALE * clamp01((time - m.telegraphStart) / GROW_IN));
       }
       handle.animate(time);
     }

@@ -324,8 +324,7 @@ const towers: MechanicModule = {
       visual: {
         pillar: e.visual?.pillar ?? false,
         countCircles: e.visual?.countCircles ?? false,
-        fallingCylinder: e.visual?.fallingCylinder ?? (e.visual?.fallingObject !== undefined),
-        fallingObject: e.visual?.fallingObject ?? (e.visual?.fallingCylinder ? "cylinder" : undefined),
+        fallingObject: e.visual?.fallingObject,
         groundStyle: e.visual?.groundStyle ?? "standard",
         cylinderColor: e.visual?.cylinderColor,
         cylinderThickness: e.visual?.cylinderThickness,

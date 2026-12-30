@@ -5,7 +5,7 @@ import type {
   PositionalArc, Role, TelegraphMode,
 } from "./foundation";
 import type { TetherOrbRef } from "./raidEntities";
-import type { EffectBundle, EffectSpec, Knockback, Reassign } from "./effects";
+import type { EffectBundle, EffectSpec, Knockback } from "./effects";
 
 export type ActiveMechanic = {
   id: string;
@@ -203,7 +203,6 @@ export type PendingSetHp = {
 type TowerVisual = {
   pillar: boolean;
   countCircles: boolean;
-  fallingCylinder: boolean;
   fallingObject?: "cylinder" | "sphere" | "box";
   groundStyle: "standard" | "tank";
   cylinderColor?: string;
