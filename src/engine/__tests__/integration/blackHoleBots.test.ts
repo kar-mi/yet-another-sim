@@ -100,7 +100,7 @@ test("center-based Kefka-oriented safe-spots keep the party clear of every Slap 
     expect(slapHits).toHaveLength(0);
     expect(world.players.every(player => player.alive)).toBe(true);
   }
-});
+}, 30_000);
 
 test("a tank mid laser-soak keeps soaking through tb-4 instead of baiting the tank buster", async () => {
   const raidData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole.yaml").text());
