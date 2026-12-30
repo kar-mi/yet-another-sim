@@ -179,6 +179,7 @@ segment prefix or exact label:
   follow `addControl`. The bars draw as a 2D overlay without 3D occlusion.
 - **Heights:** the AOE telegraph plane is at y = 0.01; arena floor art sits below it to avoid
   z-fighting. The boss ring is at 0.03 and the target ring slightly above.
+  Both show only for the POV player's targeted boss.
 - The arena floor shows a crosshatch until its image loads; the load callback checks
   `isDisposed()` because a quick raid switch can dispose the floor mid-download.
 - **Shared materials:** element floor materials are shared per (element, color, alpha) and must

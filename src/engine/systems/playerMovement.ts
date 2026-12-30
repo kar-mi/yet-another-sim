@@ -6,6 +6,7 @@ import { applyStatus, movementControl, movementSpeedMultiplier, requireStatus, r
 import { didAct } from "./helpers";
 import { FALL_SOURCE, recordDeath } from "./damageLog";
 import { statusServices } from "./statusServices";
+import { nextTargetBossId } from "../targeting";
 import {
   MOVE_SPEED, JUMP_SPEED, GRAVITY, DEATH_FLOOR_Y, SPRINT_COOLDOWN, ANTI_KB_COOLDOWN,
   PROVOKE_COOLDOWN, PROVOKE_LEAD, KNOCKBACK_FRICTION,
@@ -46,13 +47,7 @@ export function applyPlayerMovement(ctx: TickContext): void {
       player.antiKbCooldown = player.cooldownsDisabled ? 0 : ANTI_KB_COOLDOWN;
     }
 
-    if (intent?.cycleTarget) {
-      const aliveBosses = bosses.filter(b => b.hp > 0 && b.targetable !== false);
-      if (aliveBosses.length > 0) {
-        const cur = aliveBosses.findIndex(b => b.id === player.targetBossId);
-        player.targetBossId = aliveBosses[(cur + 1) % aliveBosses.length]!.id;
-      }
-    }
+    if (intent?.cycleTarget) player.targetBossId = nextTargetBossId(bosses, player.targetBossId);
 
     if (intent?.provoke && player.role === "tank" && player.provokeCooldown <= 0) {
       const target = bosses.find(b => b.id === player.targetBossId && b.hp > 0 && b.targetable !== false) ?? bosses.find(b => b.targetable !== false);

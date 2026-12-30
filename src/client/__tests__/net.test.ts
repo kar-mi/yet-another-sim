@@ -44,6 +44,38 @@ function feed(transport: FakeTransport, startTick: number, count: number): void 
   transport.emit({ type: "frames", startTick, frames: Array.from({ length: count }, () => IDLE_FRAME) });
 }
 
+test("target swaps show immediately and never flick back while the server catches up", () => {
+  const transport = new FakeTransport();
+  const client = new NetClient(transport);
+  const raid = createEmptyRaid();
+  const world = createWorld({ ...raid, bosses: ["a", "b", "c"].map(id => ({ ...raid.bosses[0]!, id })) }, 123);
+  const localId = world.players[0]!.id;
+  const idle = { move: { x: 0, z: 0 } };
+  const swap = { ...idle, cycleTarget: true };
+  const frame = (tick: number, intent: typeof idle) =>
+    transport.emit({ type: "frames", startTick: tick, frames: [{ intents: { [localId]: intent }, botsInvincible: false }] });
+  const target = (now = performance.now()) =>
+    client.getRenderView(now, { intent: idle, dt: 0 })!.players.find(player => player.id === localId)!.targetBossId;
+  transport.emit({ type: "started", pull: 1, world, baseTick: 0, yourPlayerId: localId, tick: 0, frames: [] });
+  frame(0, idle);
+  expect(target()).toBe("a");
+
+  client.send({ type: "intent", intent: swap });
+  expect(target()).toBe("b");
+  client.send({ type: "intent", intent: swap });
+  expect(target()).toBe("c");
+  frame(1, idle);
+  expect(target()).toBe("c");
+  frame(2, swap);
+  expect(target()).toBe("c");
+  frame(3, swap);
+  expect(target()).toBe("c");
+
+  client.send({ type: "intent", intent: swap });
+  expect(target()).toBe("a");
+  expect(target(performance.now() + 2000)).toBe("c");
+});
+
 test("a frame gap ends the session instead of rejoining", () => {
   const { transport, client, expired } = startedClient();
   expect(client.getRenderView(performance.now())).not.toBeNull();

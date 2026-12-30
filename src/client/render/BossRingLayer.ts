@@ -27,11 +27,11 @@ export class BossRingLayer {
 
   constructor(private scene: Scene) {}
 
-  sync(boss: Boss): void {
+  sync(boss: Boss, isTargeted: boolean): void {
     if (!this.node) this.build(boss);
     this.node!.position.set(boss.pos.x, RING_Y, boss.pos.z);
     this.node!.rotation.y = boss.facing;
-    this.node!.setEnabled(boss.hp > 0 && boss.targetable !== false);
+    this.node!.setEnabled(boss.hp > 0 && isTargeted && boss.targetable !== false);
   }
 
   private build(boss: Boss): void {

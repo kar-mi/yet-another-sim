@@ -286,7 +286,7 @@ export class BabylonRenderer implements Renderer {
         });
       }
       const bossRingLayer = new BossRingLayer(this.scene);
-      bossRingLayer.sync(boss);
+      bossRingLayer.sync(boss, false);
       this.bossRingLayers.set(boss.id, bossRingLayer);
       const targetRingLayer = new TargetRingLayer(this.scene);
       this.targetRingLayers.set(boss.id, targetRingLayer);
@@ -325,10 +325,11 @@ export class BabylonRenderer implements Renderer {
     const sideOrbs = selectBossSideOrbs(world);
     const sealedImplement = selectSealedImplement(world.active);
     for (const boss of world.bosses) {
+      const isTargeted = povPlayer?.targetBossId === boss.id;
       this.bossLayers.get(boss.id)?.sync(boss, world.time, sealedImplement);
-      this.bossRingLayers.get(boss.id)?.sync(boss);
+      this.bossRingLayers.get(boss.id)?.sync(boss, isTargeted);
       this.bossSideOrbLayers.get(boss.id)?.sync(boss, sideOrbs.get(boss.id), world.time);
-      this.targetRingLayers.get(boss.id)?.sync(boss, povPlayer?.targetBossId === boss.id);
+      this.targetRingLayers.get(boss.id)?.sync(boss, isTargeted);
     }
     if (povPlayer?.alive) this.camera.target.set(povPlayer.pos.x, 0, povPlayer.pos.z);
 
