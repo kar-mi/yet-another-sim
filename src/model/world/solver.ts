@@ -1,5 +1,6 @@
 import type { Vec2 } from "@shared/math";
-import type { CrystalElement, Role } from "./foundation";
+import type { Role } from "./foundation";
+import type { EntityRef, TetherOrbRef } from "./raidEntities";
 
 export type GenericSolverRule = {
   when: {
@@ -28,15 +29,13 @@ export type GenericSolverRule = {
   limitCutSpread?: { spots: Vec2[] };
   freeze?: true;
   nearestEdge?: { from: FrameRef; avoid: FrameRef; clearance: number };
-  tetherMidpoint?: { hazardId: string; order: 0 | 1 | 2 };
+  tetherMidpoint?: TetherOrbRef;
 };
 
 export type FrameRef =
   | string
-  | { crystal: CrystalElement }
-  | { boss: { id?: string; from: "facing" | "position" } }
-  | { blackHoleTether: { hazardId: string; order: 0 | 1 | 2 } }
-  | { blackHoleOrb: { hazardId: string; index: 0 | 1 | 2 } };
+  | EntityRef
+  | { boss: { id?: string; from: "facing" | "position" } };
 
 type SolverHold = {
   mechanic: string | string[];

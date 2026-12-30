@@ -3,7 +3,7 @@ import type { World } from "@model/types";
 export type WorldRenderKeys = {
   arena: string;
   waymarks: string;
-  crystals: string;
+  entities: string;
 };
 
 const renderKeysByWorld = new WeakMap<World, WorldRenderKeys>();
@@ -12,7 +12,7 @@ export function computeWorldRenderKeys(world: World): WorldRenderKeys {
   return {
     arena: JSON.stringify(world.arena),
     waymarks: JSON.stringify(world.waymarks),
-    crystals: JSON.stringify(world.crystals),
+    entities: JSON.stringify(world.entities),
   };
 }
 

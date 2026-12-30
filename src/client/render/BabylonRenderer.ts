@@ -12,7 +12,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Arena } from "@arena";
 import { createArenaMeshes } from "@arena/babylon";
 import type { Renderer } from "./Renderer";
-import type { ActiveDivebomb, ActiveForcedMarch, ActiveHazard, ActiveTower, Boss, World } from "@model/types";
+import type { ActiveDivebomb, ActiveForcedMarch, ActiveTower, Boss, World } from "@model/types";
 import type { PlaybackState } from "@model/protocol";
 import { selectBossSideOrbs } from "./bossSideOrbs";
 import { selectSealedImplement } from "./sealedImplement";
@@ -37,7 +37,6 @@ import { HandLayer } from "./HandLayer";
 import { KeyedMeshLayer } from "./KeyedMeshLayer";
 import { createTowerMeshes, updateTowerMeshes, type TowerMeshes } from "./meshes/towerMeshes";
 import { createForcedMarchMeshes, updateForcedMarchMeshes, type ForcedMarchMeshes } from "./meshes/forcedMarchMeshes";
-import { createHazardMeshes, updateHazardMeshes, type HazardMeshes } from "./meshes/hazardMeshes";
 import { createDivebombMeshes, updateDivebombMeshes, type DivebombMeshes } from "./meshes/divebombMeshes";
 import { ElementGlyphLayer } from "./ElementGlyphLayer";
 import { ElementRingLayer } from "./ElementRingLayer";
@@ -45,7 +44,7 @@ import { MoverLayer } from "./MoverLayer";
 import { PlayerEffectRingLayer } from "./PlayerEffectRingLayer";
 import { CountdownPieLayer } from "./CountdownPieLayer";
 import { WaymarkLayer } from "./WaymarkLayer";
-import { CrystalLayer } from "./CrystalLayer";
+import { EntityLayer } from "./EntityLayer";
 import { setControlScheme } from "../input";
 import { computeWorldRenderKeys, getWorldRenderKeys } from "../worldRenderKeys";
 import type { HudLayoutManager } from "../ui/HudLayoutManager";
@@ -87,7 +86,6 @@ export class BabylonRenderer implements Renderer {
   private gaze!: GazeLayer;
   private hands!: HandLayer;
   private forcedMarches!: KeyedMeshLayer<ActiveForcedMarch, ForcedMarchMeshes>;
-  private hazards!: KeyedMeshLayer<ActiveHazard, HazardMeshes>;
   private divebombs!: KeyedMeshLayer<ActiveDivebomb, DivebombMeshes>;
   private elementGlyphs!: ElementGlyphLayer;
   private elementRings!: ElementRingLayer;
@@ -95,7 +93,7 @@ export class BabylonRenderer implements Renderer {
   private effectRings!: PlayerEffectRingLayer;
   private countdownPie!: CountdownPieLayer;
   private waymarks!: WaymarkLayer;
-  private crystals!: CrystalLayer;
+  private entities!: EntityLayer;
   private hud!: HudOverlay;
   private owned: { dispose(): void }[] = [];
   private floorMeshes: Mesh[] = [];
@@ -200,8 +198,8 @@ export class BabylonRenderer implements Renderer {
     this.buildArena(world.arena, renderKeys.arena);
     this.waymarks = this.own(new WaymarkLayer(this.scene));
     this.waymarks.sync(world.waymarks, renderKeys.waymarks);
-    this.crystals = this.own(new CrystalLayer(this.scene));
-    this.crystals.sync(world.crystals, world.time, renderKeys.crystals);
+    this.entities = this.own(new EntityLayer(this.scene));
+    this.entities.sync(world.entities, world.time, renderKeys.entities);
 
     this.players = this.own(new PlayerLayer(this.scene));
     this.players.init(world.players);
@@ -229,7 +227,6 @@ export class BabylonRenderer implements Renderer {
     this.gaze = this.own(new GazeLayer(this.scene));
     this.hands = this.own(new HandLayer(this.scene));
     this.forcedMarches = this.own(new KeyedMeshLayer(this.scene, createForcedMarchMeshes));
-    this.hazards = this.own(new KeyedMeshLayer(this.scene, createHazardMeshes));
     this.divebombs = this.own(new KeyedMeshLayer(this.scene, createDivebombMeshes));
     this.elementGlyphs = this.own(new ElementGlyphLayer(this.scene));
     this.elementRings = this.own(new ElementRingLayer(this.scene));
@@ -314,7 +311,7 @@ export class BabylonRenderer implements Renderer {
     const renderKeys = getWorldRenderKeys(world) ?? computeWorldRenderKeys(world);
     if (renderKeys.arena !== this.arenaKey) this.buildArena(world.arena, renderKeys.arena);
     this.waymarks.sync(world.waymarks, renderKeys.waymarks);
-    this.crystals.sync(world.crystals, world.time, renderKeys.crystals);
+    this.entities.sync(world.entities, world.time, renderKeys.entities);
 
     if (this.bossSetChanged(world.bosses)) this.rebuildBossLayers(world.bosses);
 
@@ -362,7 +359,6 @@ export class BabylonRenderer implements Renderer {
     this.gaze.sync(world.gazes, world.time);
     this.hands.sync(world.active, world.bosses);
     this.forcedMarches.sync(world.forcedMarches, (handle, fm) => updateForcedMarchMeshes(handle, fm, world.time));
-    this.hazards.sync(world.hazards, (handle, hazard) => updateHazardMeshes(handle, hazard, world.time));
     this.divebombs.sync(world.divebombs, (handle, divebomb) => updateDivebombMeshes(handle, divebomb, world.time));
     this.elementGlyphs.sync(world.active, world.time);
     this.elementRings.sync(world.active, world.time);

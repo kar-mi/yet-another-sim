@@ -6,7 +6,7 @@ import { CreatePolyhedron } from "@babylonjs/core/Meshes/Builders/polyhedronBuil
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
 import type { Scene } from "@babylonjs/core/scene";
-import type { Crystal, CrystalElement } from "@model/types";
+import type { CrystalElement, CrystalEntity } from "@model/types";
 
 const CRYSTAL_COLORS: Record<CrystalElement, Color3> = {
   wind: new Color3(0.25, 0.9, 0.45),
@@ -15,7 +15,7 @@ const CRYSTAL_COLORS: Record<CrystalElement, Color3> = {
   earth: new Color3(1, 0.9, 0.18),
 };
 
-function createShape(scene: Scene, crystal: Crystal): Mesh {
+function createShape(scene: Scene, crystal: CrystalEntity): Mesh {
   const name = `crystal-${crystal.element}`;
   switch (crystal.element) {
     case "water":
@@ -29,7 +29,7 @@ function createShape(scene: Scene, crystal: Crystal): Mesh {
   }
 }
 
-export function createCrystalMesh(scene: Scene, crystal: Crystal): Mesh {
+export function createCrystalMesh(scene: Scene, crystal: CrystalEntity): Mesh {
   const mesh = createShape(scene, crystal);
   mesh.position = new Vector3(crystal.pos.x, 1.3, crystal.pos.z);
   mesh.scaling.y = 1;

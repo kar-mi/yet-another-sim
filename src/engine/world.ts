@@ -72,7 +72,7 @@ export function createWorld(raid: RaidDef, seed: number = makeSeed(), constraint
 
   const {
     events: effectiveEvents, plantPlan, partners, playerGroups, initialCharges,
-    crystals, endingOffsets, blackHoleTethers, rngState,
+    entities, endingOffsets, rngState,
   } = preRollRaid(raid, seed, constraints);
   const plantDebuffOrder = raid.optionals?.combinations?.plant?.debuffOrder;
 
@@ -122,7 +122,7 @@ export function createWorld(raid: RaidDef, seed: number = makeSeed(), constraint
     hasMechanics,
     arena,
     waymarks,
-    crystals,
+    entities,
     players,
     botsInvisible: false,
     boss,
@@ -157,7 +157,6 @@ export function createWorld(raid: RaidDef, seed: number = makeSeed(), constraint
     initialCharges,
     endingOffsets,
     eventPositions,
-    blackHoleTethers,
     blackHoleTetherOrder: {},
   };
 }

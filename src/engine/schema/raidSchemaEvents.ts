@@ -3,6 +3,7 @@ import { StatusBundleSchema, StatusIdSchema, StatusRefSchema } from "@status/sch
 import { ElementGlyphKindSchema, EventIdSchema, RoleSchema, Vec2Schema } from "./raidSchemaPrimitives";
 import { AOEShapeSchema, KnockbackSchema } from "./raidSchemaFoundation";
 import { VfxSchema } from "@effects/schema";
+import { TetherOrbRefSchema } from "./raidSchemaBotSolvers";
 
 const TelegraphModeSchema = z.enum(["cast", "resolve"]);
 const BossRelativeCenterSchema = z.object({
@@ -123,10 +124,7 @@ const TetherSourceEventSchema = z.object({
   time: z.number().nonnegative(),
   name: z.string().min(1),
   pos: Vec2Schema.optional(),
-  fromBlackHoleOrb: z.object({
-    hazardId: EventIdSchema,
-    order: z.union([z.literal(0), z.literal(1), z.literal(2)]),
-  }).optional(),
+  from: TetherOrbRefSchema.optional(),
   finalizeAfter: z.number().positive(),
   fireOffsets: z.array(z.number().nonnegative()).min(1).optional(),
   despawnAfter: z.number().positive().optional(),
@@ -144,11 +142,11 @@ const TetherSourceEventSchema = z.object({
     pointing: Vec2Schema.optional(),
   }).optional(),
 }).superRefine((ev, ctx) => {
-  if ((ev.pos !== undefined) === (ev.fromBlackHoleOrb !== undefined)) {
+  if ((ev.pos !== undefined) === (ev.from !== undefined)) {
     ctx.addIssue({
       code: "custom",
       path: ["pos"],
-      message: "tether_source must specify exactly one of pos or fromBlackHoleOrb",
+      message: "tether_source must specify exactly one of pos or from",
     });
   }
   if (ev.fireOffsets !== undefined && ev.despawnAfter === undefined) {
@@ -182,19 +180,13 @@ const LineLinkTargetSchema = z.object({
   count: z.number().int().positive().optional(),
 }).default({ mode: "closest" });
 
-const LineLinkVisualSchema = z.object({
-  kind: z.literal("statue").default("statue"),
-  width: z.number().positive().default(2.5),
-  height: z.number().positive().default(4),
-  depth: z.number().positive().default(1),
-});
-
-const LineLinkEventSchema = z.object({
+const LineLinkEventSchema = z.strictObject({
   type: z.literal("line_link"),
   id: EventIdSchema,
   time: z.number().nonnegative(),
   name: z.string().min(1),
-  pos: Vec2Schema,
+  pos: Vec2Schema.optional(),
+  entity: EventIdSchema.optional(),
   resolveAfter: z.number().positive(),
   linkDuration: z.number().positive().optional(),
   rng: z.boolean().default(false),
@@ -203,7 +195,10 @@ const LineLinkEventSchema = z.object({
   hiddenDebuff: StatusIdSchema("debuff"),
   applyEffect: StatusRefSchema.optional(),
   knockback: KnockbackSchema.optional(),
-  visual: LineLinkVisualSchema.optional(),
+}).superRefine((ev, ctx) => {
+  if ((ev.pos !== undefined) === (ev.entity !== undefined)) {
+    ctx.addIssue({ code: "custom", path: ["pos"], message: "line_link must specify exactly one of pos or entity" });
+  }
 });
 
 const TowerVisualSchema = z.object({
@@ -463,34 +458,14 @@ const ForcedMarchEventSchema = z.object({
   }
 });
 
-const BlackHoleOrbSchema = z.object({
-  pos: Vec2Schema,
-  tether: z.boolean(),
-});
-
-const HazardEventSchema = z.object({
+const HazardEventSchema = z.strictObject({
   type: z.literal("hazard"),
   id: EventIdSchema,
   time: z.number().nonnegative(),
   name: z.string().min(1),
-  spots: z.array(Vec2Schema).min(1).optional(),
-  blackHole: z.object({
-    combos: z.array(z.array(BlackHoleOrbSchema).min(1)).min(1),
-    orderFrom: EventIdSchema.optional(),
-  }).optional(),
-  radius: z.number().positive(),
-  duration: z.number().positive(),
+  entity: EventIdSchema,
   armingTime: z.number().nonnegative().default(0),
   applyEffect: StatusRefSchema,
-}).superRefine((ev, ctx) => {
-  const hasSpots = ev.spots !== undefined && ev.spots.length > 0;
-  if ((ev.blackHole !== undefined) === hasSpots) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["spots"],
-      message: "hazard must specify exactly one of spots or blackHole",
-    });
-  }
 });
 
 const DivebombEventSchema = z.object({
@@ -623,9 +598,11 @@ const LimitCutEventSchema = z.object({
 });
 
 export const EventSchema = z.preprocess(
-  value => typeof value === "object" && value !== null && "t" in value && !("time" in value)
-    ? { ...value, time: value.t }
-    : value,
+  value => {
+    if (typeof value !== "object" || value === null || !("t" in value) || "time" in value) return value;
+    const { t, ...rest } = value;
+    return { ...rest, time: t };
+  },
   z.union([TetherSourceEventSchema, LineLinkEventSchema, AOEEventSchema, TargetedEventSchema, BaitEventSchema, DashEventSchema, TowerEventSchema, EffectResolverEventSchema, ChainEventSchema, GroupEventSchema, EffectSelectEventSchema, ApplyEffectEventSchema, LimitCutEventSchema, InverseEventSchema, SpreadStackEventSchema, GazeEventSchema, ForcedMarchEventSchema, HazardEventSchema, DivebombEventSchema, BossTeleportEventSchema, EffectBurstEventSchema, EffectCheckEventSchema, HealEventSchema, ReassignEventSchema, SetHpEventSchema]),
 ).transform(event => {
     if (!("time" in event)) return event;

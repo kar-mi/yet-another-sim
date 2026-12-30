@@ -5,20 +5,14 @@ const AbsoluteSpotSchema = z.strictObject({ x: z.number(), z: z.number() });
 const RelativeSpotSchema = z.strictObject({ r: z.number(), z: z.number() });
 const PolarSpotSchema = z.strictObject({ dist: z.number(), angleDeg: z.number() });
 const SolverSpotSchema = z.union([AbsoluteSpotSchema, RelativeSpotSchema, PolarSpotSchema]);
+const TetherOrbSlotSchema = z.union([z.literal(0), z.literal(1), z.literal(2)]);
+export const TetherOrbRefSchema = z.strictObject({ entity: EventIdSchema, order: TetherOrbSlotSchema });
 const FrameRefSchema = z.union([
   EventIdSchema,
-  z.object({ crystal: z.enum(["wind", "fire", "water", "earth"]) }),
+  z.strictObject({ entity: EventIdSchema, order: TetherOrbSlotSchema.optional(), index: TetherOrbSlotSchema.optional() }),
   z.object({ boss: z.object({
     id: z.string().min(1).optional(),
     from: z.enum(["facing", "position"]),
-  }) }),
-  z.object({ blackHoleTether: z.object({
-    hazardId: EventIdSchema,
-    order: z.union([z.literal(0), z.literal(1), z.literal(2)]),
-  }) }),
-  z.object({ blackHoleOrb: z.object({
-    hazardId: EventIdSchema,
-    index: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   }) }),
 ]);
 const GenericSolverFrameSchema = z.union([
@@ -53,10 +47,7 @@ const GenericSolverRuleSchema = z.object({
   limitCutSpread: z.object({ spots: z.array(z.union([RelativeSpotSchema, PolarSpotSchema])).min(1) }).optional(),
   freeze: z.literal(true).optional(),
   nearestEdge: z.object({ from: FrameRefSchema, avoid: FrameRefSchema, clearance: z.number().positive() }).optional(),
-  tetherMidpoint: z.object({
-    hazardId: EventIdSchema,
-    order: z.union([z.literal(0), z.literal(1), z.literal(2)]),
-  }).optional(),
+  tetherMidpoint: TetherOrbRefSchema.optional(),
 }).superRefine((rule, ctx) => {
   const hasCondition = rule.when.static === true || rule.when.mechanic !== undefined || rule.when.selectedEvent !== undefined || rule.when.debuff !== undefined
     || rule.when.partyDebuff !== undefined || rule.when.partnerDebuff !== undefined || rule.when.plant !== undefined;

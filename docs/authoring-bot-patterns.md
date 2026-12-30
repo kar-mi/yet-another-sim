@@ -99,10 +99,10 @@ A rule has:
   references in the same list affect only `mirrorLateral` handedness. `"matched"` sets north to the
   bisector of the live matched mechanics' positions (e.g. a wave's two towers — requires
   `when.mechanic`). Each reference in the list is one of: an **event id** (a positioned event such as a
-  tower, using its **static** position); `{ crystal: wind }` (or `fire` / `water`, the resolved
-  elemental crystal); `{ boss: { from: facing } }` (the primary boss's facing direction) or
+  tower, using its **static** position); `{ entity: crystal-wind }` (a raid
+  [entity](authoring-raids.md#entities); a black hole also needs `order` or `index` to name one tether orb); `{ boss: { from: facing } }` (the primary boss's facing direction) or
   `{ boss: { from: position, id: add } }` (from arena centre toward a named boss — `id` defaults to the
-  primary boss). Kinds may be mixed in one list, e.g. `frame: [{ boss: { from: position } }, { crystal: wind }]`
+  primary boss). Kinds may be mixed in one list, e.g. `frame: [{ boss: { from: position } }, { entity: crystal-wind }]`
   points north toward the midpoint of the boss and the wind crystal; `frame: [tower-3-left, tower-3-right]`
   is the towers' bisector. A frame coordinate `{ r, z }` maps to world `r · right + z · north`, with
   `right = { x: north.z, z: -north.x }` and the arena centre as origin by default. Polar `{ dist, angleDeg }` is
@@ -135,8 +135,8 @@ A rule has:
   `when.mechanic` and chooses the nearest candidate outside all matched live AOE shapes. It cannot be
   combined with `spot`/`spots`; use it for a constrained dodge that must remain on one assigned side.
   Add `dangerHorizon` (seconds) to ignore matched AOEs that resolve further in the future than that.
-- `tetherMidpoint` — `{ hazardId, order }`: targets the live midpoint between a Black Hole tether orb
-  (the `order`-th orb clockwise from the hazard's `orderFrom` boss) and its current tethered endpoint.
+- `tetherMidpoint` — `{ entity, order }`: targets the live midpoint between a Black Hole tether orb
+  (the `order`-th orb clockwise from the black hole's `orderFrom` boss) and its current tethered endpoint.
   Without `spot`/`spots`, the rule falls through when the source or endpoint can't be resolved, or
   when this bot already holds the tether. With `spot`/`spots`, the current holder instead goes to
   that spot pulled 1 yalm toward the source orb, so it keeps the tether.

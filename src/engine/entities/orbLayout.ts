@@ -1,8 +1,7 @@
+import type { BlackHoleOrb } from "@model/types";
 import type { Vec2 } from "@shared/math";
 import { randomInt } from "@shared/rng";
 import { atan2 } from "@shared/dmath";
-
-export type BlackHoleOrb = { pos: Vec2; tether: boolean };
 
 export function rotate90(pos: Vec2, k: number): Vec2 {
   let rotated = pos;

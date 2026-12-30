@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { rotate90, selectOrbLayout, clockwiseTetherOrder, type BlackHoleOrb } from "../blackHoleOrbs";
+import type { BlackHoleOrb } from "@model/types";
+import { rotate90, selectOrbLayout, clockwiseTetherOrder } from "../entities/orbLayout";
 
 const combos: BlackHoleOrb[][] = [[
   { pos: { x: 0, z: 17 }, tether: true },

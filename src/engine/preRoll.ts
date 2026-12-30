@@ -1,8 +1,6 @@
-import type { Crystal, World } from "@model/types";
+import type { RaidEntity } from "@model/types";
 import { nextRandom, randomInt } from "@shared/rng";
-import { selectOrbLayout } from "./blackHoleOrbs";
-import { placeCrystals } from "./crystals";
-import { toVec2 } from "./schema/eventTransforms";
+import { assembleEntities, placeBlackHoles, placeCrystals } from "./entities/placement";
 import type { RaidDef } from "./schema/raidSchema";
 
 export type PreRollDecisions = Record<string, number>;
@@ -334,34 +332,6 @@ function applyEventSets(
   };
 }
 
-function applyBlackHoleSpots(
-  events: RaidDef["events"],
-  rngState: number,
-  decisions: PreRollDecisions,
-  constraints: RngConstraints,
-): { events: RaidDef["events"]; rngState: number; blackHoleTethers: World["blackHoleTethers"] } {
-  let nextState = rngState;
-  const blackHoleTethers: World["blackHoleTethers"] = {};
-  const result = events.map(e => {
-    if (e.type !== "hazard" || !e.blackHole) return e;
-    const combos = e.blackHole.combos.map(combo =>
-      combo.map(orb => ({ pos: toVec2(orb.pos), tether: orb.tether })),
-    );
-    const comboKey = `black-hole-${e.id}-combo`;
-    const rotationKey = `black-hole-${e.id}-rotation`;
-    const layout = selectOrbLayout(combos, nextState, constraints[comboKey], constraints[rotationKey]);
-    decisions[`black-hole-${e.id}-combo`] = layout.combo;
-    decisions[`black-hole-${e.id}-rotation`] = layout.rotation;
-    nextState = layout.rngState;
-    blackHoleTethers[e.id] = {
-      positions: layout.orbs.filter(orb => orb.tether).map(orb => orb.pos),
-      orderFrom: e.blackHole.orderFrom,
-    };
-    return { ...e, spots: layout.orbs.map(orb => [orb.pos.x, orb.pos.z] as [number, number]) };
-  });
-  return { events: result as RaidDef["events"], rngState: nextState, blackHoleTethers };
-}
-
 function buildPairingPlan(
   raid: RaidDef,
   rngState: number,
@@ -520,20 +490,15 @@ export function preRollRaid(raid: RaidDef, seed: number, constraints: RngConstra
   partners: Record<string, string>;
   playerGroups: Record<string, string>;
   initialCharges: Record<string, string>;
-  crystals: Crystal[];
+  entities: RaidEntity[];
   endingOffsets: Record<string, number>;
-  blackHoleTethers: World["blackHoleTethers"];
   decisions: PreRollDecisions;
   rngState: number;
 } {
   const decisions: PreRollDecisions = {};
   const { plan: plantPlan, rngState: afterPlantRngState } = buildPlantPlan(raid, seed, decisions, constraints);
   const { partners, playerGroups, initialCharges, rngState: afterPairingRngState } = buildPairingPlan(raid, afterPlantRngState, decisions, constraints);
-  const { crystals, rolls: crystalRolls, rngState: afterCrystalRngState } = placeCrystals(raid.crystals, afterPairingRngState, constraints);
-  crystalRolls.forEach((roll, i) => {
-    decisions[`crystals-${i}-empty`] = roll.emptyIndex;
-    decisions[`crystals-${i}-swap`] = roll.swap;
-  });
+  const { placed: crystals, rngState: afterCrystalRngState } = placeCrystals(raid.entities, afterPairingRngState, decisions, constraints);
   const { events: rotatedEvents, rngState: afterTowerRngState } = rotateTowerWaves(raid.events, raid.optionals?.towerRng, afterCrystalRngState, decisions, constraints);
   const { labels, rngState: afterLabelRngState } = buildLabelPlan(raid.optionals?.combinations?.labels, afterTowerRngState, decisions, constraints);
   const { endingOffsets, endingNames, rngState: afterEndingRngState } = buildEndingPlan(raid.optionals?.combinations?.endings, afterLabelRngState, decisions, constraints);
@@ -541,8 +506,8 @@ export function preRollRaid(raid: RaidDef, seed: number, constraints: RngConstra
   const { events: shuffledEvents, rngState: afterTimeShuffleRngState } = shuffleEventTimes(swappedEvents, raid.optionals?.timeShuffle, afterOrderSwapRngState, decisions, constraints);
   const { events: sweptEvents, rngState: afterDivebombSweepRngState } = rotateDivebombSweep(shuffledEvents, raid.optionals?.divebombSweep, afterTimeShuffleRngState, decisions, constraints);
   const { events: selectedEvents, rngState: afterEventSetRngState } = applyEventSets(sweptEvents, raid.optionals?.combinations?.eventSets, afterDivebombSweepRngState, decisions, constraints);
-  const { events: hazardEvents, rngState: afterBlackHoleRngState, blackHoleTethers } = applyBlackHoleSpots(selectedEvents, afterEventSetRngState, decisions, constraints);
-  const { events: headEvents, rngState: afterHeadSequenceRngState } = applyHeadSequence(hazardEvents, raid.optionals?.headSequence, afterBlackHoleRngState, decisions, constraints);
+  const { placed: blackHoles, rngState: afterBlackHoleRngState } = placeBlackHoles(raid.entities, afterEventSetRngState, decisions, constraints);
+  const { events: headEvents, rngState: afterHeadSequenceRngState } = applyHeadSequence(selectedEvents, raid.optionals?.headSequence, afterBlackHoleRngState, decisions, constraints);
   const { events: dealtEvents, rngState } = applyDeals(headEvents, raid.optionals?.combinations?.deals, raid.players.map(p => p.id), afterHeadSequenceRngState, decisions, constraints);
   const events = dealtEvents.map(e => {
     const label = labels[e.id];
@@ -565,9 +530,8 @@ export function preRollRaid(raid: RaidDef, seed: number, constraints: RngConstra
     partners,
     playerGroups,
     initialCharges,
-    crystals,
+    entities: assembleEntities(raid.entities, crystals, blackHoles),
     endingOffsets,
-    blackHoleTethers,
     decisions,
     rngState,
   };

@@ -1,6 +1,7 @@
 import type { Vec2 } from "@shared/math";
-import type { Arena, Crystal, Hint, MechanicSection, Status, Waymark } from "./foundation";
+import type { Arena, Hint, MechanicSection, Status, Waymark } from "./foundation";
 import type { Boss, Player } from "./entities";
+import type { RaidEntity } from "./raidEntities";
 import type { BotSolvers } from "./solver";
 import type { Reassign } from "./effects";
 import type {
@@ -24,7 +25,7 @@ type WorldCoreState = {
   hasMechanics: boolean;
   arena: Arena;
   waymarks: Waymark[];
-  crystals: Crystal[];
+  entities: RaidEntity[];
   players: Player[];
   botsInvisible: boolean;
   boss: Boss;
@@ -89,7 +90,6 @@ type WorldSolverState = {
   initialCharges: Record<string, string>;
   endingOffsets: Record<string, number>;
   eventPositions: Record<string, Vec2>;
-  blackHoleTethers: Record<string, { positions: Vec2[]; orderFrom?: string }>;
   blackHoleTetherOrder: Record<string, Vec2[]>;
 };
 
