@@ -69,7 +69,6 @@ export const CONTROLLER_FACE_BUTTONS: readonly ControllerFaceButton[] = [
 export const CONTROLLER_DPAD_BUTTONS: readonly ControllerDpadButton[] = [
   "dpadUp", "dpadLeft", "dpadRight", "dpadDown",
 ];
-const CONTROLLER_MODIFIERS = ["LT", "RT", "LB", "RB"] as const;
 
 export const CONTROLLER_BUTTON_POSITION: Record<ControllerButtonId, "top" | "left" | "right" | "bottom"> = {
   faceTop: "top", faceLeft: "left", faceRight: "right", faceBottom: "bottom",

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { EventIdSchema, RoleSchema, Vec2Schema } from "./raidSchemaPrimitives";
+import { Vec2Schema } from "./raidSchemaPrimitives";
 
 export const WaymarkSchema = z.object({
   mark: z.enum(["A", "B", "C", "D", "1", "2", "3", "4"]),

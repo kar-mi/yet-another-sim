@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { tick } from "../sim";
 import { createWorld } from "../world";
 import { loadRaid as loadRaidRaw } from "../schema/raidLoader";
-import { baseRaid, roster, runTicks } from "./helpers";
+import { baseRaid, runTicks } from "./helpers";
 
 test("schema: targetable defaults to true when omitted (back-compat)", () => {
   const raid = loadRaidRaw({

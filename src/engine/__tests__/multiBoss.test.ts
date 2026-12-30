@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { tick } from "../sim";
 import { createWorld } from "../world";
 import { loadRaid as loadRaidRaw } from "../schema/raidLoader";
 import { INITIAL_TANK_THREAT } from "@shared/constants";

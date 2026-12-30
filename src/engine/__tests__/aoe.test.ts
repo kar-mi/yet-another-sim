@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { tick } from "../sim";
 import { createWorld } from "../world";
-import { DPS_HP, HEALER_HP, TANK_HP } from "./constants";
+import { DPS_HP, TANK_HP } from "./constants";
 import { HUMAN, baseRaid, byId, effect, human, loadRaid, roster, runTicks, withPlayerEffect } from "./helpers";
 import type { Vec } from "./helpers";
 

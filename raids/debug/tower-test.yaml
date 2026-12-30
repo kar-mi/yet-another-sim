@@ -61,7 +61,7 @@ events:
     requiredCount: 1
     failureDamageType: magical
     visual:
-      fallingCylinder: true
+      fallingObject: cylinder
       countCircles: true
       groundStyle: standard
       cylinderColor: "#33ccff"
@@ -97,7 +97,7 @@ events:
     knockback:
       distance: 8
     visual:
-      fallingCylinder: true
+      fallingObject: cylinder
       pillar: true
       groundStyle: tank
       cylinderColor: "#cc66ff"

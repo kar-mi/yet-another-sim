@@ -46,10 +46,6 @@ export function describeDecisions(raid: RaidDef): DecisionDescription[] {
     });
   }
 
-  if (raid.optionals?.orderSwap?.rng) {
-    add({ key: "order-swap", label: "Order swap", options: ["normal", "swapped"] });
-  }
-
   for (const entry of raid.optionals?.timeShuffle ?? []) {
     if (!entry.rng) continue;
     add({

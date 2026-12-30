@@ -269,7 +269,6 @@ together with the workaround. Add new ones here instead of leaving a TODO in the
 |-------|------------|--------------|
 | `raids/dancing-mad-ultimate/black-hole.yaml`, `chaos-teleport-center` | Chaos is recentered by a `teleport_boss` at 119 s | Bots can solve boss position through aggro direction |
 | `raids/dancing-mad-ultimate/kefka-says.yaml` | Thunder, Blizzard and Mana Release are cast bars with no hit | Their geometry is authored |
-| `raids/dancing-mad-ultimate/forsaken.yaml`, `Ending-Store-Placeholder` (four events) | Placeholder cast name, shown to players on the cast bar | The real cast name is known |
 | `raids/forked-tower-magic/omni-elements-1.yaml` | Weapon radii and damage are estimates | Measured values are available |
 
 ### Engine and rendering
@@ -279,7 +278,6 @@ together with the workaround. Add new ones here instead of leaving a TODO in the
 | `src/client/render/HandLayer.ts` | Hands are drawn by matching the boss id `bigkefka` and event ids `slap-happy-*` | Hands become an authored visual field |
 | `limit_cut.rotation` (`raidSchemaEvents.ts`, `preRoll.ts`) | Generic mechanic with fight-specific fields `kefkaStart` / `kefkaClockwise` | A second fight needs it; rename them generically |
 | `rotateTowerWaves` (`preRoll.ts`) | Assumes 8 waves and ids ending in `-left` / `-right` | A raid needs another tower layout |
-| `fallingCylinder` (tower visual) | Legacy alias for `fallingObject: "cylinder"` | `raids/debug/tower-test.yaml` and the authoring example use `fallingObject` |
 
 ### Libraries and platform
 

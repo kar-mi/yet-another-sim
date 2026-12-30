@@ -357,6 +357,25 @@ function originOffset(rule: GenericSolverRule, world: World): Vec2 | undefined {
   return world.bosses.find(boss => boss.id === bossId)?.pos;
 }
 
+function framePlacement(
+  rule: GenericSolverRule,
+  matched: ResolvedMechanic[],
+  world: World,
+): ((spot: Vec2) => Vec2) | undefined {
+  if (rule.frame === undefined) return spot => spot;
+  const north = frameNorth(rule.frame, matched, world);
+  if (!north) return undefined;
+  const rightSign = rule.mirrorLateral && rule.frame !== "matched"
+    ? genericFrameRightSign(rule.frame, world)
+    : 1;
+  const forwardSign = rule.mirrorForward && rule.frame !== "matched"
+    ? genericFrameForwardSign(rule.frame, world)
+    : 1;
+  const origin = originOffset(rule, world);
+  if (!origin) return undefined;
+  return spot => add(origin, frameToWorld(spot, north, rightSign, forwardSign));
+}
+
 export function genericSolverWaypoint(
   player: Player,
   world: World,
@@ -392,20 +411,9 @@ export function genericSolverWaypoint(
       continue;
     }
     if (rule.safeSpots) {
-      let candidates = rule.safeSpots;
-      if (rule.frame !== undefined) {
-        const north = frameNorth(rule.frame, matched, world);
-        if (!north) continue;
-        const rightSign = rule.mirrorLateral && rule.frame !== "matched"
-          ? genericFrameRightSign(rule.frame, world)
-          : 1;
-        const forwardSign = rule.mirrorForward && rule.frame !== "matched"
-          ? genericFrameForwardSign(rule.frame, world)
-          : 1;
-        const origin = originOffset(rule, world);
-        if (!origin) continue;
-        candidates = rule.safeSpots.map(spot => add(origin, frameToWorld(spot, north, rightSign, forwardSign)));
-      }
+      const place = framePlacement(rule, matched, world);
+      if (!place) continue;
+      const candidates = rule.safeSpots.map(place);
       const required = rule.when.mechanic === undefined ? [] : Array.isArray(rule.when.mechanic) ? rule.when.mechanic : [rule.when.mechanic];
       const horizon = rule.dangerHorizon;
       const dangers = world.active.filter(event => !event.resolved
@@ -421,18 +429,9 @@ export function genericSolverWaypoint(
     }
     const spot = rule.spots?.[player.id] ?? rule.spot;
     if (!spot) continue;
-    if (rule.frame === undefined) return tetherSource ? pullTowardSource(spot, tetherSource) : spot;
-    const north = frameNorth(rule.frame, matched, world);
-    if (!north) continue;
-    const rightSign = rule.mirrorLateral && rule.frame !== "matched"
-      ? genericFrameRightSign(rule.frame, world)
-      : 1;
-    const forwardSign = rule.mirrorForward && rule.frame !== "matched"
-      ? genericFrameForwardSign(rule.frame, world)
-      : 1;
-    const origin = originOffset(rule, world);
-    if (!origin) continue;
-    const target = add(origin, frameToWorld(spot, north, rightSign, forwardSign));
+    const place = framePlacement(rule, matched, world);
+    if (!place) continue;
+    const target = place(spot);
     return tetherSource ? pullTowardSource(target, tetherSource) : target;
   }
   return undefined;

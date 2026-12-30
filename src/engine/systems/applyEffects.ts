@@ -1,6 +1,7 @@
 import type { TickContext } from "./context";
 import { applyStatus } from "@status";
 import { statusServices } from "./statusServices";
+import { shuffled } from "./helpers";
 import type { EffectSpec, PendingApplyEffect } from "@model/types";
 
 function selectedEffect(pae: PendingApplyEffect, groupChoices: Record<string, number>, randInt: (n: number) => number): EffectSpec {
@@ -41,15 +42,7 @@ export function resolveApplyEffects(ctx: TickContext): PendingApplyEffect[] {
       pool = pool.filter(p => !assignedInGroup.has(p.id));
     }
     if (pae.count !== undefined && pae.count < pool.length) {
-      if (pae.rng) {
-        const shuffled = pool.slice();
-        for (let i = shuffled.length - 1; i > 0; i--) {
-          const j = randInt(i + 1);
-          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-        }
-        pool = shuffled;
-      }
-      pool = pool.slice(0, pae.count);
+      pool = (pae.rng ? shuffled(pool, randInt) : pool).slice(0, pae.count);
     }
     if (assignedInGroup) {
       for (const target of pool) assignedInGroup.add(target.id);

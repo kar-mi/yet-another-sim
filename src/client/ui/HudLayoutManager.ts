@@ -142,11 +142,6 @@ export class HudLayoutManager {
     return this.suppressed.has(id) && !this.revealed.has(id);
   }
 
-  setLayout(layout: HudLayout): void {
-    this.layout = { ...layout };
-    this.applyAll();
-  }
-
   setUiScale(scale: number): void {
     this.uiScale = scale;
     this.applyAll();

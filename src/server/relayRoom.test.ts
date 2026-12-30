@@ -7,7 +7,6 @@ import { SNAPSHOT_FORMAT_VERSION } from "@model/replay";
 import { WAYMARK_PRESETS } from "@model/waymarkPresets";
 import { EMPTY_LOBBY_TIMEOUT_MS, LOBBY_TIMEOUT_MS, RelayRoom } from "./relayRoom";
 import { createEmptyRaid, loadSessionRaid, type SessionLog } from "./sessionRaid";
-import { worldHash } from "@model/worldHash";
 import { describeDecisions } from "../engine/seedSearch";
 import { preRollRaid } from "../engine/preRoll";
 import { SimulationReplica } from "../client/simulationReplica";

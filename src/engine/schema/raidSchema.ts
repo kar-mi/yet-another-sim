@@ -30,7 +30,7 @@ const PairingPatternSchema = z.object({
   id: z.string().min(1).optional(),
   pairs: z.array(PairingPairSchema).min(1),
 });
-const OptionalsSchema = z.object({
+const OptionalsSchema = z.strictObject({
   headSequence: z.object({
     rng: z.boolean().default(false),
     events: z.array(EventIdSchema).length(8).refine(ids => new Set(ids).size === ids.length, "headSequence events must be unique"),
@@ -42,10 +42,6 @@ const OptionalsSchema = z.object({
     options: z.array(z.string().min(1)).optional(),
   })).optional(),
   towerRng: z.boolean().default(false),
-  orderSwap: z.object({
-    rng: z.boolean().default(false),
-    groups: z.array(z.array(EventIdSchema).min(1)).length(2),
-  }).optional(),
   timeShuffle: z.array(z.object({
     id: z.string().min(1),
     rng: z.boolean().default(false),
@@ -296,39 +292,6 @@ export const RaidSchema = z.object({
       ctx.addIssue({ code: "custom", path: ["sections", i, "id"], message: `duplicate section id "${section.id}"` });
     }
     seenSectionIds.add(section.id);
-  });
-
-  raid.optionals?.orderSwap?.groups.forEach((group, groupIndex) => {
-    let timing: { t: number; telegraph: number } | undefined;
-    group.forEach((id, idIndex) => {
-      const event = raid.events.find(e => e.id === id);
-      if (!event) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["optionals", "orderSwap", "groups", groupIndex, idIndex],
-          message: `orderSwap references unknown event id "${id}"`,
-        });
-        return;
-      }
-      if (!("telegraph" in event)) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["optionals", "orderSwap", "groups", groupIndex, idIndex],
-          message: `orderSwap event "${id}" must have a telegraph`,
-        });
-        return;
-      }
-      const current = { t: event.t, telegraph: event.telegraph };
-      if (timing === undefined) {
-        timing = current;
-      } else if (timing.t !== current.t || timing.telegraph !== current.telegraph) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["optionals", "orderSwap", "groups", groupIndex, idIndex],
-          message: `orderSwap group ${groupIndex} events must share the same time and telegraph`,
-        });
-      }
-    });
   });
 
   const shuffleIds = new Set<string>();

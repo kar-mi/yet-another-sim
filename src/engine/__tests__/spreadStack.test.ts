@@ -5,7 +5,6 @@ import { createWorld } from "../world";
 import { DPS_HP, TANK_HP } from "./constants";
 import type { World } from "@model/types";
 import { HUMAN, baseRaid, loadRaid, roster, runTicks } from "./helpers";
-import type { Vec } from "./helpers";
 
 const spreadStackEvent = (over: Record<string, unknown> = {}) => ({
   type: "spread_stack" as const,

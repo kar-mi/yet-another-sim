@@ -997,7 +997,6 @@ shown):
 |-------|-------|
 | `pillar` | `true` draws a static column in the center. |
 | `countCircles` | `true` draws one small floor circle per `requiredCount`, filling as players step in. |
-| `fallingCylinder` | Legacy alias for `fallingObject: "cylinder"`. |
 | `fallingObject` | `"cylinder"`, `"sphere"`, or `"box"`; descends in time with the cast and reaches the floor at resolve. |
 | `groundStyle` | `"standard"` (yellow inner line, red outer edge) or `"tank"` (two red lines). Defaults to `"standard"`. |
 | `cylinderColor` | Hex string (e.g. `"#33ccff"`) for the falling object. Defaults to cyan. |
@@ -1021,7 +1020,7 @@ Excerpt from `raids/debug/tower-test.yaml`:
     ref: magic_vulnerability
   knockback: { distance: 8 }
   visual:
-    fallingCylinder: true
+    fallingObject: cylinder
     pillar: true
     groundStyle: tank
     cylinderColor: "#cc66ff"
@@ -1471,11 +1470,8 @@ behavior: { kind: plant, direction: option, distance: 6.5, radius: 1.7, armDelay
 
 The optional top-level `optionals` block holds per-mechanic pools that the engine assigns to players
 at the start of a run (seeded, so it's reproducible): **plant**, **pairings**, and **endings**
-combinations, plus standalone **`towerRng`** and **`orderSwap`** helpers. `optionals.towerRng: true`
-seeds a per-run rotation of tower-wave positions around their canonical ring. `optionals.orderSwap`
-can seed a per-run swap of cast timing between exactly two groups of event ids: when it rolls, the
-groups exchange `time`/`telegraph` while keeping their ids, names, damage, and shapes. Every event
-within a group must share the same `time` and `telegraph`. `optionals.headSequence` permutes which authored teleport destination each listed `teleport_boss` event uses: `cardinals` and `intercards` are two rings of four **positions written in the raid file**, and each pull picks which ring goes first plus a start slot and direction per ring. The engine only reorders those YAML coordinates — no encounter distance or spacing lives in simulation code. `optionals.divebombSweep` seeds a per-run
+combinations, plus the standalone **`towerRng`** helper. `optionals.towerRng: true`
+seeds a per-run rotation of tower-wave positions around their canonical ring. `optionals.headSequence` permutes which authored teleport destination each listed `teleport_boss` event uses: `cardinals` and `intercards` are two rings of four **positions written in the raid file**, and each pull picks which ring goes first plus a start slot and direction per ring. The engine only reorders those YAML coordinates — no encounter distance or spacing lives in simulation code. `optionals.divebombSweep` seeds a per-run
 rotation of a divebomb sweep around its canonical ring: `events` lists the divebomb ids in canonical
 sweep order (the index is each dash's number), and each pull picks a random start slot + spin
 direction, remapping which `from`/`to` pair each numbered dash fires. An optional `limitCut` id

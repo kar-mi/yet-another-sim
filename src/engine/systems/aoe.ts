@@ -48,6 +48,28 @@ function baitDirectionOffset(target: Player, directionOffsetByEffect: Record<str
   return undefined;
 }
 
+function armStoredMechanic(
+  stored: ActiveMechanic,
+  boss: Boss,
+  directionOffset: number | undefined,
+  telegraphStart: number,
+  resolveAt: number,
+): void {
+  stored.shape = anchorShape(boss, stored.shape, { anchor: stored.anchor, directionFrom: stored.directionFrom, directionOffset });
+  stored.telegraphStart = telegraphStart;
+  stored.resolveAt = resolveAt;
+  stored.armed = true;
+  stored.showTelegraph = true;
+  stored.showCastBar = false;
+  stored.floorAoe = buildFloorAoe({
+    id: stored.id, shape: stored.shape, color: stored.color, showTelegraph: true,
+    outline: stored.outline, alpha: stored.telegraphAlpha,
+    element: stored.element, vfx: stored.vfx,
+    telegraphMode: stored.telegraphMode, linger: stored.lingerFor, flashBeforeResolve: stored.flashBeforeResolve,
+    resolveAt: stored.resolveAt,
+  });
+}
+
 function selectDashDestination(
   players: Player[],
   boss: Boss,
@@ -83,7 +105,7 @@ export function resolveAoe(ctx: TickContext): {
   pendingDashes: PendingDashEvent[];
   pendingEffectBursts: PendingEffectBurst[];
 } {
-  const { players, bosses, boss, log, time, dt, randInt } = ctx;
+  const { players, bosses, log, time, dt, randInt } = ctx;
 
   const { promoted, remaining: pending } = promotePending(ctx.world.pending, time, bosses, players);
   const active: ActiveMechanic[] = [...ctx.world.active.map(m => ({ ...m })), ...promoted];
@@ -180,23 +202,7 @@ export function resolveAoe(ctx: TickContext): {
     const stored = active.find(m => m.id === pb.link && m.deferred);
     if (stored) {
       const directionOffset = baitDirectionOffset(target, pb.directionOffsetByEffect, time) ?? stored.directionOffset;
-      stored.shape = anchorShape(baitBoss, stored.shape, {
-        anchor: stored.anchor,
-        directionFrom: stored.directionFrom,
-        directionOffset,
-      });
-      stored.telegraphStart = pb.t;
-      stored.resolveAt = pb.t + pb.telegraph;
-      stored.armed = true;
-      stored.showTelegraph = true;
-      stored.showCastBar = false;
-      stored.floorAoe = buildFloorAoe({
-        id: stored.id, shape: stored.shape, color: stored.color, showTelegraph: true,
-        outline: stored.outline, alpha: stored.telegraphAlpha,
-        element: stored.element, vfx: stored.vfx,
-        telegraphMode: stored.telegraphMode, linger: stored.lingerFor, flashBeforeResolve: stored.flashBeforeResolve,
-        resolveAt: stored.resolveAt,
-      });
+      armStoredMechanic(stored, baitBoss, directionOffset, pb.t, pb.t + pb.telegraph);
     }
   }
 
@@ -270,19 +276,7 @@ export function resolveAoe(ctx: TickContext): {
 
     const stored = active.find(mechanic => mechanic.id === pd.link && mechanic.deferred);
     if (stored) {
-      stored.shape = anchorShape(dashBoss, stored.shape, stored);
-      stored.telegraphStart = time;
-      stored.resolveAt = time + (stored.telegraphDuration ?? 0);
-      stored.armed = true;
-      stored.showTelegraph = true;
-      stored.showCastBar = false;
-      stored.floorAoe = buildFloorAoe({
-        id: stored.id, shape: stored.shape, color: stored.color, showTelegraph: true,
-        outline: stored.outline, alpha: stored.telegraphAlpha,
-        element: stored.element, vfx: stored.vfx,
-        telegraphMode: stored.telegraphMode, linger: stored.lingerFor, flashBeforeResolve: stored.flashBeforeResolve,
-        resolveAt: stored.resolveAt,
-      });
+      armStoredMechanic(stored, dashBoss, stored.directionOffset, time, time + (stored.telegraphDuration ?? 0));
     }
   }
 

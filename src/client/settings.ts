@@ -25,11 +25,6 @@ export interface HudGroupLayout {
   hidden: boolean;
 }
 
-const HUD_GROUPS: readonly HudGroupId[] = [
-  "party", "hotbar", "buffs", "debuffs", "resources", "targetcast", "bosscasts", "timer", "fps", "chat", "raidselector",
-  "replayevents", "replayseek", "minimap",
-];
-
 export const HUD_GROUP_LABELS: Record<HudGroupId, string> = {
   party: "Party List",
   hotbar: "Hotbar",

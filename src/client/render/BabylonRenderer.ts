@@ -45,6 +45,7 @@ import { PlayerEffectRingLayer } from "./PlayerEffectRingLayer";
 import { CountdownPieLayer } from "./CountdownPieLayer";
 import { WaymarkLayer } from "./WaymarkLayer";
 import { EntityLayer } from "./EntityLayer";
+import { clamp01 } from "@shared/math";
 import { computeWorldRenderKeys, getWorldRenderKeys } from "../worldRenderKeys";
 import type { HudLayoutManager } from "../ui/HudLayoutManager";
 import { prewarmShaders } from "@effects/babylon";
@@ -340,7 +341,7 @@ export class BabylonRenderer implements Renderer {
     for (const boss of world.bosses) {
       const cast = castForBoss(boss.id, castCandidates);
       const span = cast ? cast.resolveAt - cast.telegraphStart : 0;
-      const progress = cast && span > 0 ? Math.min(1, Math.max(0, (world.time - cast.telegraphStart) / span)) : 0;
+      const progress = cast && span > 0 ? clamp01((world.time - cast.telegraphStart) / span) : 0;
       this.healthBars.set(
         bossCastBarId(boss.id),
         progress,
