@@ -13,6 +13,8 @@ import type { Vec2 } from "@shared/math";
 import { logger } from "@shared/logger";
 import { FLOOR_PLAN_IMAGE_FILES, ZONE_IMAGE_FILES } from "../assets";
 
+const CIRCLE_SEGMENTS = 64;
+
 export function createArenaMeshes(scene: Scene, arena: Arena, imageRoot: string): Mesh[] {
   return arena.zones.flatMap(zone => {
     const mesh = createZoneMesh(scene, zone, arena.floorPlan, imageRoot);
@@ -67,6 +69,13 @@ function createSlabSides(scene: Scene, vertices: Vec2[]): Mesh {
   return mesh;
 }
 
+function circleVertices(center: Vec2, radius: number): Vec2[] {
+  return Array.from({ length: CIRCLE_SEGMENTS }, (_, i) => {
+    const angle = (i / CIRCLE_SEGMENTS) * Math.PI * 2;
+    return { x: center.x + radius * Math.cos(angle), z: center.z + radius * Math.sin(angle) };
+  });
+}
+
 function createImageQuad(scene: Scene, vertices: Vec2[], imageUrl: string): Mesh {
   const placeholder = createQuad(scene, vertices);
   const placeholderMat = createPlaceholderMaterial(scene, 1, false);
@@ -115,15 +124,14 @@ function createZoneMesh(scene: Scene, zone: ZoneShape, floorPlan: FloorPlan, ima
   const tileWorld = 4;
 
   let mesh: Mesh;
+  let root: Mesh | null = null;
   switch (zone.kind) {
     case "circle": {
-      const thickness = 0.5;
-      mesh = CreateCylinder("floor", {
-        diameter: zone.radius * 2,
-        height: thickness,
-        tessellation: 64,
-      }, scene);
-      mesh.position.set(zone.center.x, -thickness / 2, zone.center.z);
+      root = createSlabSides(scene, circleVertices(zone.center, zone.radius));
+      mesh = CreateDisc("floor", { radius: zone.radius, tessellation: CIRCLE_SEGMENTS }, scene);
+      mesh.parent = root;
+      mesh.rotation.x = Math.PI / 2;
+      mesh.position.set(zone.center.x, 0, zone.center.z);
       const span = (zone.radius * 2) / tileWorld;
       if (tex) {
         tex.uScale = span;
@@ -150,7 +158,7 @@ function createZoneMesh(scene: Scene, zone: ZoneShape, floorPlan: FloorPlan, ima
   }
   mesh.material = mat;
   mat.freeze();
-  return mesh;
+  return root ?? mesh;
 }
 
 function createFloorPlanCircle(scene: Scene, zone: Extract<ZoneShape, { kind: "circle" }>, imageUrl: string): Mesh {

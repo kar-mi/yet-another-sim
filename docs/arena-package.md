@@ -34,7 +34,8 @@ mapping in the client.
 `createArenaMeshes(scene, arena, imageRoot)` returns the root meshes owned by the caller. Disposing
 each root with `mesh.dispose(false, true)` also disposes its child geometry, materials, and textures.
 Image-backed floors display the existing crosshatch placeholder until Babylon finishes loading the
-texture. Polygon UV projection, Index slab sides, and the brighter circular floor-plan material are
+texture. Circles without an image are a floor disc parented to the same plain grey slab sides the
+Index platforms use, so the floor pattern covers only the top. Polygon UV projection, slab sides, and the brighter circular floor-plan material are
 kept inside the package rather than encoded by the renderer.
 
 ## Generated layouts and floor membership

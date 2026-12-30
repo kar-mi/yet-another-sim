@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { createArenaMeshes } from "@arena/babylon";
 
 let originalDocument: PropertyDescriptor | undefined;
@@ -23,6 +25,7 @@ afterAll(() => {
 function withScene(run: (scene: Scene) => void): void {
   const engine = new NullEngine();
   const scene = new Scene(engine);
+  void scene.defaultMaterial;
   try {
     run(scene);
   } finally {
@@ -45,6 +48,45 @@ test("creates every supported untextured arena zone", () => {
     expect(roots).toHaveLength(3);
     expect(roots.every(mesh => mesh.material !== null)).toBe(true);
     for (const mesh of roots) mesh.dispose(false, true);
+    expect({ meshes: scene.meshes.length, materials: scene.materials.length, textures: scene.textures.length }).toEqual(before);
+  });
+});
+
+test("default circles texture only the top and use plain slab sides", () => {
+  withScene(scene => {
+    const before = { meshes: scene.meshes.length, materials: scene.materials.length, textures: scene.textures.length };
+    const roots = createArenaMeshes(scene, {
+      floorPlan: "squares",
+      zones: [{ kind: "circle", center: { x: 3, z: -5 }, radius: 4 }],
+    }, "/arena-images");
+    expect(roots).toHaveLength(1);
+    const sides = roots[0]!;
+    expect((sides.material as StandardMaterial).diffuseTexture).toBeNull();
+
+    const children = sides.getChildMeshes();
+    expect(children).toHaveLength(1);
+    const top = children[0]!;
+    expect((top.material as StandardMaterial).diffuseTexture).not.toBeNull();
+
+    const matrix = top.computeWorldMatrix(true);
+    const normal = Vector3.TransformNormal(Vector3.FromArray(top.getVerticesData("normal")!), matrix);
+    expect(normal.y).toBeCloseTo(1);
+
+    const topBox = top.getBoundingInfo().boundingBox;
+    sides.computeWorldMatrix(true);
+    const sideBox = sides.getBoundingInfo().boundingBox;
+    expect(topBox.minimumWorld.y).toBeCloseTo(0);
+    expect(topBox.maximumWorld.y).toBeCloseTo(0);
+    expect(sideBox.minimumWorld.y).toBeCloseTo(-0.5);
+    expect(sideBox.maximumWorld.y).toBeCloseTo(0);
+    for (const box of [topBox, sideBox]) {
+      expect(box.minimumWorld.x).toBeCloseTo(-1);
+      expect(box.maximumWorld.x).toBeCloseTo(7);
+      expect(box.minimumWorld.z).toBeCloseTo(-9);
+      expect(box.maximumWorld.z).toBeCloseTo(-1);
+    }
+
+    sides.dispose(false, true);
     expect({ meshes: scene.meshes.length, materials: scene.materials.length, textures: scene.textures.length }).toEqual(before);
   });
 });
