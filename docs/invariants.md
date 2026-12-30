@@ -39,6 +39,19 @@ lockstep model itself is described in [Deterministic Lockstep](deterministic-loc
 - Every roll consumes all of its RNG draws even when a choice is pinned or forced, so pinning one
   outcome leaves every later roll unchanged.
 
+### Entities (`src/engine/entities/`)
+
+- `world.entities` is resolved in pre-roll and never changes during a pull. The client computes
+  `renderKeys.entities` once per pull, so a system that edited an entity would not be redrawn. State
+  that changes mid-pull (`blackHoleTetherOrder`) lives beside the list, not in it.
+- `placeCrystals` and `placeBlackHoles` are separate because they roll at different points of the
+  pre-roll sequence: crystals after pairings, black holes after event sets. Merging them would change
+  every seed's outcome.
+- Decision keys (`crystals-<n>-*`, where `n` counts trios only, and `black-hole-<id>-*`) are saved in
+  users' RNG pins and referenced by `rngLabels`; renaming them drops both silently.
+- `RaidSchema` ignores unknown top-level keys because raids define `_anchor` keys there. The removed
+  `crystals` key is therefore rejected explicitly rather than ignored.
+
 ### Damage (`src/engine/systems/helpers.ts`, `damageLog.ts`)
 
 - Vulnerability debuffs multiply a hit and are consumed only when the base damage is above 0.
@@ -69,7 +82,7 @@ lockstep model itself is described in [Deterministic Lockstep](deterministic-loc
 - **Group stacks** rebuild their `FloorAoe` every tick from the marked player's live position.
 - **Tethers** keep their target until it dies, and interception is checked before every scheduled
   fire, not just the first.
-- **Black Hole tether order** is locked lazily the first time any of a hazard's lasers promotes,
+- **Black Hole tether order** is locked lazily the first time any of a black hole's lasers promotes,
   sorted clockwise from the `orderFrom` boss (bearing 0 = north, clockwise, i.e. `atan2(x, z)`;
   ties by absolute bearing). A later boss teleport cannot reshuffle it.
 - **Reassign** labels repeat across tower waves, but each wave resolves on a different tick, so

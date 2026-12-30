@@ -1,13 +1,14 @@
 import type { TickContext } from "./context";
 import { applyStatus } from "@status";
 import { statusServices } from "./statusServices";
-import type { AOEShape, TetherSource, PendingTether } from "@model/types";
+import type { AOEShape, TetherOrbRef, TetherSource, PendingTether } from "@model/types";
 import { length, normalize, sub, type Vec2 } from "@shared/math";
 import { pointInShape } from "../shapes";
 import { selectTargetPlayer, findInterceptor, applyMechanicDamage } from "./helpers";
 import { mechanicSource } from "./damageLog";
 import { addResolvedAoeVisual } from "./effectResolvers";
-import { clockwiseTetherOrder } from "../blackHoleOrbs";
+import { requireEntity, tetherOrbPositions } from "../entities/lookup";
+import { clockwiseTetherOrder } from "../entities/orbLayout";
 
 const TETHER_LINGER = 2;
 
@@ -44,17 +45,14 @@ export function resolveTethers(ctx: TickContext): {
   const { players, log, time } = ctx;
 
   const blackHoleTetherOrder: Record<string, Vec2[]> = { ...ctx.world.blackHoleTetherOrder };
-  const orbPos = (fromBlackHoleOrb: NonNullable<PendingTether["fromBlackHoleOrb"]>): Vec2 => {
-    const { hazardId, order } = fromBlackHoleOrb;
-    let ordered = blackHoleTetherOrder[hazardId];
+  const orbPos = ({ entity: id, order }: TetherOrbRef): Vec2 => {
+    let ordered = blackHoleTetherOrder[id];
     if (!ordered) {
-      const spec = ctx.world.blackHoleTethers[hazardId];
-      if (!spec) throw new Error(`tether references unknown black-hole hazard "${hazardId}"`);
-      if (!spec.orderFrom) throw new Error(`black-hole hazard "${hazardId}" needs orderFrom to resolve tether order`);
-      const from = ctx.bosses.find(b => b.id === spec.orderFrom)?.pos;
-      if (!from) throw new Error(`black-hole hazard "${hazardId}" orders from missing boss "${spec.orderFrom}"`);
-      ordered = clockwiseTetherOrder(spec.positions, from);
-      blackHoleTetherOrder[hazardId] = ordered;
+      const blackHole = requireEntity(ctx.world.entities, id, "blackHole");
+      const from = ctx.bosses.find(boss => boss.id === blackHole.orderFrom)?.pos;
+      if (!from) throw new Error(`blackHole entity "${id}" orders from missing boss "${blackHole.orderFrom}"`);
+      ordered = clockwiseTetherOrder(tetherOrbPositions(blackHole), from);
+      blackHoleTetherOrder[id] = ordered;
     }
     return ordered[order]!;
   };
@@ -63,7 +61,7 @@ export function resolveTethers(ctx: TickContext): {
   const remainingPendingTethers: PendingTether[] = [];
   for (const pt of ctx.world.pendingTethers) {
     if (pt.t <= time) {
-      const pos = pt.fromBlackHoleOrb ? orbPos(pt.fromBlackHoleOrb) : pt.pos!;
+      const pos = pt.from ? orbPos(pt.from) : pt.pos!;
       const nearest = selectTargetPlayer(players, pos, "closest");
       tetherSources.push({
         id: pt.id,

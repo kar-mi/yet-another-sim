@@ -115,15 +115,15 @@ test("burstSpread followUp targeting: hits 2 closest non-carriers, excludes carr
   expect(byId(world, "r1").hp).toBe(DPS_HP);
 });
 
-test("burstSpread followUp originCrystal targets by crystal distance", () => {
+test("burstSpread followUp originEntity targets by crystal distance", () => {
   const raid = loadRaid({
     ...baseRaid,
     players: roster({ mt: { spawn: [0, 0] }, ot: { spawn: [1, 0] }, h1: { spawn: [10, 0] }, h2: { spawn: [14, 0] } }),
-    crystals: [
-      { kind: "single", element: "wind", pos: [0, 10] },
-      { kind: "single", element: "fire", pos: [10, 0] },
-      { kind: "single", element: "water", pos: [0, -10] },
-      { kind: "single", element: "earth", pos: [-10, 0] },
+    entities: [
+      { id: "crystal-wind", kind: "crystal", element: "wind", pos: [0, 10] },
+      { id: "crystal-fire", kind: "crystal", element: "fire", pos: [10, 0] },
+      { id: "crystal-water", kind: "crystal", element: "water", pos: [0, -10] },
+      { id: "crystal-earth", kind: "crystal", element: "earth", pos: [-10, 0] },
     ],
     events: [{
       type: "apply_effect", t: 0, name: "DT", players: ["mt"],
@@ -132,7 +132,7 @@ test("burstSpread followUp originCrystal targets by crystal distance", () => {
         behavior: {
           kind: "burstSpread",
           radius: 0.1, damage: 1, damageType: "magical", knockbackDistance: 0,
-          followUp: { mode: "closest", count: 1, originCrystal: "fire", shape: "circle", radius: 0.5, damage: 50, damageType: "magical" },
+          followUp: { mode: "closest", count: 1, originEntity: "crystal-fire", shape: "circle", radius: 0.5, damage: 50, damageType: "magical" },
         },
       },
     }],
@@ -143,15 +143,15 @@ test("burstSpread followUp originCrystal targets by crystal distance", () => {
   expect(byId(world, "h1").hp).toBe(HEALER_HP - 50);
 });
 
-test("burstSpread originCrystal followUp resolves one second after the self burst", () => {
+test("burstSpread originEntity followUp resolves one second after the self burst", () => {
   const raid = loadRaid({
     ...baseRaid,
     players: roster({ mt: { spawn: [0, 0] }, h1: { spawn: [10, 0] } }),
-    crystals: [
-      { kind: "single", element: "wind", pos: [0, 10] },
-      { kind: "single", element: "fire", pos: [10, 0] },
-      { kind: "single", element: "water", pos: [0, -10] },
-      { kind: "single", element: "earth", pos: [-10, 0] },
+    entities: [
+      { id: "crystal-wind", kind: "crystal", element: "wind", pos: [0, 10] },
+      { id: "crystal-fire", kind: "crystal", element: "fire", pos: [10, 0] },
+      { id: "crystal-water", kind: "crystal", element: "water", pos: [0, -10] },
+      { id: "crystal-earth", kind: "crystal", element: "earth", pos: [-10, 0] },
     ],
     events: [{
       type: "apply_effect", t: 0, name: "DT", players: ["mt"],
@@ -160,7 +160,7 @@ test("burstSpread originCrystal followUp resolves one second after the self burs
         behavior: {
           kind: "burstSpread",
           radius: 0.1, damage: 1, damageType: "magical", knockbackDistance: 0,
-          followUp: { mode: "closest", count: 1, originCrystal: "fire", shape: "circle", radius: 0.5, damage: 50, damageType: "magical" },
+          followUp: { mode: "closest", count: 1, originEntity: "crystal-fire", shape: "circle", radius: 0.5, damage: 50, damageType: "magical" },
         },
       },
     }],
@@ -178,18 +178,18 @@ test("burstSpread originCrystal followUp resolves one second after the self burs
   expect(world.pendingBurstSpreadFollowUps).toHaveLength(0);
 });
 
-test("burstSpread followUp originCrystal: two carriers fire one shared set of count AOEs", () => {
+test("burstSpread followUp originEntity: two carriers fire one shared set of count AOEs", () => {
   const raid = loadRaid({
     ...baseRaid,
     players: roster({
       mt: { spawn: [0, -9] }, ot: { spawn: [10, 0] }, h1: { spawn: [0, -8] },
       h2: { spawn: [12, 0] }, r1: { spawn: [0, 12] }, r2: { spawn: [-12, 0] },
     }),
-    crystals: [
-      { kind: "single", element: "wind", pos: [0, 10] },
-      { kind: "single", element: "fire", pos: [10, 0] },
-      { kind: "single", element: "water", pos: [0, -10] },
-      { kind: "single", element: "earth", pos: [-10, 0] },
+    entities: [
+      { id: "crystal-wind", kind: "crystal", element: "wind", pos: [0, 10] },
+      { id: "crystal-fire", kind: "crystal", element: "fire", pos: [10, 0] },
+      { id: "crystal-water", kind: "crystal", element: "water", pos: [0, -10] },
+      { id: "crystal-earth", kind: "crystal", element: "earth", pos: [-10, 0] },
     ],
     events: [{
       type: "apply_effect", t: 0, name: "DT", players: ["mt", "ot"],
@@ -198,7 +198,7 @@ test("burstSpread followUp originCrystal: two carriers fire one shared set of co
         behavior: {
           kind: "burstSpread",
           selfShape: "donut", selfInner: 1, radius: 3, damage: 1, damageType: "magical", knockbackDistance: 0,
-          followUp: { mode: "closest", count: 2, originCrystal: "water", shape: "circle", radius: 0.5, damage: 50, damageType: "magical" },
+          followUp: { mode: "closest", count: 2, originEntity: "crystal-water", shape: "circle", radius: 0.5, damage: 50, damageType: "magical" },
         },
       },
     }],

@@ -33,9 +33,10 @@ export function invertFramePosition(pos: Vec2, north: Vec2, rightSign: 1 | -1 = 
 
 function frameRefLabel(ref: FrameRef): string {
   if (typeof ref === "string") return ref;
-  if ("crystal" in ref) return `crystal:${ref.crystal}`;
-  if ("blackHoleTether" in ref) return `orb:${ref.blackHoleTether.hazardId}:${ref.blackHoleTether.order}`;
-  if ("blackHoleOrb" in ref) return `orb#:${ref.blackHoleOrb.hazardId}:${ref.blackHoleOrb.index}`;
+  if ("entity" in ref) {
+    const slot = ref.order !== undefined ? `:${ref.order}` : ref.index !== undefined ? `#${ref.index}` : "";
+    return `entity:${ref.entity}${slot}`;
+  }
   return `boss:${ref.boss.id ?? "primary"}:${ref.boss.from}`;
 }
 
@@ -73,12 +74,13 @@ export function positionFrameOptions(world: World, player: Player): PositionFram
     }
   }
 
-  for (const crystal of world.crystals) {
-    const frame = { crystal: crystal.element } as const;
+  for (const entity of world.entities) {
+    if (entity.kind !== "crystal") continue;
+    const frame = { entity: entity.id };
     push({
-      key: `crystal:${crystal.element}`,
-      label: `Crystal: ${crystal.element}`,
-      descriptor: `frame: [{ crystal: ${crystal.element} }]`,
+      key: `entity:${entity.id}`,
+      label: `Crystal: ${entity.element}`,
+      descriptor: `frame: [{ entity: ${entity.id} }]`,
       north: genericFrameNorth([frame], world),
       refs: [frame],
     });

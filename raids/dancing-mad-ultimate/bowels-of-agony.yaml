@@ -20,8 +20,9 @@ bosses:
     targetable: false
     hidden: true   # not drawn until dash #1 reveals it (teleportBoss), then re-hidden after
 
-crystals:
-  - kind: rotatingTrio
+entities:
+  - id: crystals
+    kind: crystalTrio
     spawnAt: 24
     spots: [{ x: -9, z: 9 }, { x: 9, z: 9 }, { x: 9, z: -9 }, { x: -9, z: -9 }]
 optionals:

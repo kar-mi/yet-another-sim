@@ -2,6 +2,7 @@ import type { Vec2 } from "@shared/math";
 import { add, sub, scale, normalize, length, dot } from "@shared/math";
 import { cos, sin } from "@shared/dmath";
 import type { FrameRef, GenericSolverRule, Player, World } from "@model/types";
+import { entityPosition } from "../entities/lookup";
 import { pointInShape } from "../shapes";
 import { urgentSlot } from "@status";
 import { aoeCanHitPlayer } from "../systems/helpers";
@@ -190,13 +191,7 @@ function ruleMatches(rule: GenericSolverRule, player: Player, world: World, mech
 
 function refToVec(ref: FrameRef, world: World): Vec2 | undefined {
   if (typeof ref === "string") return world.eventPositions?.[ref];
-  if ("crystal" in ref) return world.crystals?.find(c => c.element === ref.crystal)?.pos;
-  if ("blackHoleTether" in ref) {
-    return world.blackHoleTetherOrder?.[ref.blackHoleTether.hazardId]?.[ref.blackHoleTether.order];
-  }
-  if ("blackHoleOrb" in ref) {
-    return world.blackHoleTethers?.[ref.blackHoleOrb.hazardId]?.positions[ref.blackHoleOrb.index];
-  }
+  if ("entity" in ref) return entityPosition(world, ref);
   const boss = ref.boss.id
     ? world.bosses?.find(candidate => candidate.id === ref.boss.id)
     : world.boss;
@@ -347,7 +342,7 @@ function tetherState(
   player: Player,
   world: World,
 ): TetherState | undefined {
-  const source = world.blackHoleTetherOrder?.[spec.hazardId]?.[spec.order];
+  const source = entityPosition(world, spec);
   if (!source) return undefined;
   const tether = world.tetherSources.find(ts =>
     !ts.finalized && ts.pos.x === source.x && ts.pos.z === source.z);

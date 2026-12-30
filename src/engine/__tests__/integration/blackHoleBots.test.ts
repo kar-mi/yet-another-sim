@@ -5,7 +5,8 @@ import { genericFrameNorth, genericSolverWaypoint, TETHER_SOURCE_PULL } from "..
 import { applyBotPatterns, loadBotPatterns, loadRaid } from "../../schema/raidLoader";
 import { pointInShape } from "../../shapes";
 import { createWorld } from "../../world";
-import { clockwiseTetherOrder } from "../../blackHoleOrbs";
+import { requireEntity, tetherOrbPositions } from "../../entities/lookup";
+import { clockwiseTetherOrder } from "../../entities/orbLayout";
 import { byId, runTicksWithComputedBotIntents } from "../helpers";
 
 function polarWorld(origin: { x: number; z: number }, north: { x: number; z: number }, dist: number, angleDeg: number) {
@@ -34,8 +35,8 @@ test("black-hole raid and bot companion load with resolved tether frame position
 
   expect(raid.botPatterns).toBe("black-hole-bots");
   expect(world.botSolvers?.generic?.length).toBeGreaterThan(0);
-  expect(world.blackHoleTethers["black-hole-1"]!.positions).toHaveLength(3);
-  expect(world.blackHoleTethers["black-hole-2"]!.orderFrom).toBe("bigkefka");
+  expect(tetherOrbPositions(requireEntity(world.entities, "black-hole-1", "blackHole"))).toHaveLength(3);
+  expect(requireEntity(world.entities, "black-hole-2", "blackHole").orderFrom).toBe("bigkefka");
   expect(world.pendingTethers.filter(tether => tether.id.startsWith("black-hole-2-laser"))).toHaveLength(3);
 });
 
@@ -70,7 +71,7 @@ test("Black Hole tether order is locked clockwise from Kefka at spawn and surviv
 
     const atSpawn = runTicksWithComputedBotIntents(createWorld(raid, seed), Math.ceil(68.2 * 60));
     const kefkaAtSpawn = atSpawn.bosses.find(b => b.id === "bigkefka")!.pos;
-    const physical = atSpawn.blackHoleTethers["black-hole-2"]!.positions;
+    const physical = tetherOrbPositions(requireEntity(atSpawn.entities, "black-hole-2", "blackHole"));
     const locked = atSpawn.blackHoleTetherOrder["black-hole-2"];
     expect(locked).toEqual(clockwiseTetherOrder(physical, kefkaAtSpawn));
 
@@ -123,7 +124,7 @@ test("ot drags exdeath out toward Black Hole 1's 2nd tether ahead of tb-4", asyn
   const raid = applyBotPatterns(loadRaid(raidData), loadBotPatterns(botData));
   const world = runTicksWithComputedBotIntents(createWorld(raid, 1), Math.ceil(42 * 60));
 
-  const north = genericFrameNorth([{ blackHoleOrb: { hazardId: "black-hole-1", index: 1 } }], world)!;
+  const north = genericFrameNorth([{ entity: "black-hole-1", index: 1 }], world)!;
   const otTarget = genericSolverWaypoint(byId(world, "ot"), world)!;
   expect(otTarget).toEqual(polarWorld({ x: 0, z: 0 }, north, 12, 240));
   expect(otTarget).not.toEqual({ x: 0, z: 0 });

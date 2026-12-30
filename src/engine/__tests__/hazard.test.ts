@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { createWorld } from "../world";
-import { selectOrbLayout, clockwiseTetherOrder, type BlackHoleOrb } from "../blackHoleOrbs";
+import { selectOrbLayout, clockwiseTetherOrder } from "../entities/orbLayout";
 import { baseRaid, byId, human, loadRaid, noMove, roster, runTicks } from "./helpers";
-import type { World } from "@model/types";
+import type { BlackHoleEntity, BlackHoleOrb, World } from "@model/types";
 
 const blackHole = {
   ref: "debug_black_hole_mitigation",
@@ -30,11 +30,12 @@ function movePlayer(world: World, playerId: string, pos: { x: number; z: number 
   };
 }
 
-test("hazard applies its debuff to players standing in explicit spots", () => {
+test("hazard applies its debuff to players standing in explicit orbs", () => {
   const raid = loadRaid({
     ...baseRaid,
     players: roster({ m1: { spawn: [0, 0] }, m2: { spawn: [5, 0] } }),
-    events: [{ type: "hazard", id: "black-hole", t: 0, name: "Black Hole", spots: [[0, 0]], radius: 1, duration: 2, applyEffect: blackHole }],
+    entities: [{ id: "black-hole", kind: "blackHole", orbs: [{ pos: [0, 0] }], radius: 1, duration: 2 }],
+    events: [{ type: "hazard", id: "black-hole", t: 0, name: "Black Hole", entity: "black-hole", applyEffect: blackHole }],
   });
 
   const world = runTicks(createWorld(raid), noMove, 1);
@@ -47,7 +48,8 @@ test("hazard waits for its arming time before applying its debuff", () => {
   const raid = loadRaid({
     ...baseRaid,
     players: roster({ m1: { spawn: [0, 0] } }),
-    events: [{ type: "hazard", id: "black-hole", t: 0, name: "Black Hole", spots: [[0, 0]], radius: 1, duration: 4, armingTime: 2, applyEffect: blackHole }],
+    entities: [{ id: "black-hole", kind: "blackHole", orbs: [{ pos: [0, 0] }], radius: 1, duration: 4 }],
+    events: [{ type: "hazard", id: "black-hole", t: 0, name: "Black Hole", entity: "black-hole", armingTime: 2, applyEffect: blackHole }],
   });
 
   const beforeArmed = runTicks(createWorld(raid), noMove, 121);
@@ -61,7 +63,8 @@ test("hazard refreshes its debuff without stacking, then lets it decay after lea
   const raid = loadRaid({
     ...baseRaid,
     players: roster({ m1: { spawn: [0, 0] } }),
-    events: [{ type: "hazard", id: "black-hole", t: 0, name: "Black Hole", spots: [[0, 0]], radius: 1, duration: 3, applyEffect: blackHole }],
+    entities: [{ id: "black-hole", kind: "blackHole", orbs: [{ pos: [0, 0] }], radius: 1, duration: 3 }],
+    events: [{ type: "hazard", id: "black-hole", t: 0, name: "Black Hole", entity: "black-hole", applyEffect: blackHole }],
   });
 
   const refreshed = runTicks(createWorld(raid), noMove, 60);
@@ -74,11 +77,12 @@ test("hazard refreshes its debuff without stacking, then lets it decay after lea
   expect(human(decayed).effects.some(effect => effect.id === "black-hole-m1")).toBe(false);
 });
 
-test("hazard expires after its own duration", () => {
+test("hazard expires after its entity lifetime", () => {
   const raid = loadRaid({
     ...baseRaid,
     players: roster({ m1: { spawn: [5, 0] } }),
-    events: [{ type: "hazard", id: "black-hole", t: 0, name: "Black Hole", spots: [[0, 0]], radius: 1, duration: 1, applyEffect: blackHole }],
+    entities: [{ id: "black-hole", kind: "blackHole", orbs: [{ pos: [0, 0] }], radius: 1, duration: 1 }],
+    events: [{ type: "hazard", id: "black-hole", t: 0, name: "Black Hole", entity: "black-hole", applyEffect: blackHole }],
   });
 
   const armed = runTicks(createWorld(raid), noMove, 30);
@@ -89,28 +93,29 @@ test("hazard expires after its own duration", () => {
   expect(expired.hazards).toHaveLength(0);
 });
 
-test("blackHole hazards seed eleven deterministic spots", () => {
+test("blackHole entities seed eleven deterministic orbs", () => {
   const raid = loadRaid({
     ...baseRaid,
-    events: [{ type: "hazard", id: "black-hole", t: 0, name: "Black Hole", blackHole: { combos: blackHoleCombos }, radius: 1, duration: 2, applyEffect: blackHole }],
+    entities: [{ id: "black-hole", kind: "blackHole", combos: blackHoleCombos, radius: 1, duration: 2 }],
   });
 
   const a = createWorld(raid, 123);
   const b = createWorld(raid, 123);
 
-  expect(a.pendingHazards[0]!.spots).toHaveLength(11);
-  expect(a.pendingHazards[0]!.spots).toEqual(b.pendingHazards[0]!.spots);
+  expect((a.entities[0] as BlackHoleEntity).orbs).toHaveLength(11);
+  expect(a.entities).toEqual(b.entities);
 });
 
-test("tether_source fromBlackHoleOrb resolves to the order-th orb clockwise from the orderFrom boss", () => {
+test("tether_source from a blackHole resolves to the order-th orb clockwise from the orderFrom boss", () => {
   const raid = loadRaid({
     ...baseRaid,
     bosses: [{ id: "kefka", pos: [0, 18], targetable: false }],
+    entities: [{ id: "black-hole", kind: "blackHole", combos: blackHoleCombos, orderFrom: "kefka", radius: 1, duration: 2 }],
     events: [
-      { type: "hazard", id: "black-hole", t: 0, name: "Black Hole", blackHole: { combos: blackHoleCombos, orderFrom: "kefka" }, radius: 1, duration: 2, applyEffect: blackHole },
+      { type: "hazard", id: "black-hole", t: 0, name: "Black Hole", entity: "black-hole", applyEffect: blackHole },
       {
         type: "tether_source", id: "orb-tether", t: 0, name: "Orb Tether",
-        fromBlackHoleOrb: { hazardId: "black-hole", order: 1 },
+        from: { entity: "black-hole", order: 1 },
         finalizeAfter: 1, tetherKind: "debuff", buffName: "Unbecoming", applyEffect: { ref: "unbecoming" },
       },
     ],
@@ -122,14 +127,8 @@ test("tether_source fromBlackHoleOrb resolves to the order-th orb clockwise from
   expect(world.tetherSources.find(ts => ts.id === "orb-tether")!.pos).toEqual(expected);
 });
 
-test("schema requires exactly one hazard spot source", () => {
-  expect(() => loadRaid({
-    ...baseRaid,
-    events: [{ type: "hazard", id: "missing-spots", t: 0, name: "Black Hole", radius: 1, duration: 2, applyEffect: blackHole }],
-  })).toThrow();
-
-  expect(() => loadRaid({
-    ...baseRaid,
-    events: [{ type: "hazard", id: "both-spots", t: 0, name: "Black Hole", spots: [[0, 0]], blackHole: { combos: blackHoleCombos }, radius: 1, duration: 2, applyEffect: blackHole }],
-  })).toThrow();
+test("schema requires exactly one of orbs or combos", () => {
+  const entity = { id: "black-hole", kind: "blackHole", radius: 1, duration: 2 };
+  expect(() => loadRaid({ ...baseRaid, entities: [entity] })).toThrow("exactly one of orbs or combos");
+  expect(() => loadRaid({ ...baseRaid, entities: [{ ...entity, orbs: [{ pos: [0, 0] }], combos: blackHoleCombos }] })).toThrow("exactly one of orbs or combos");
 });

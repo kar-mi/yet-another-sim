@@ -75,6 +75,10 @@ sections:
   - { id: sleeper-burst, name: Sleeper Burst, t: 30 }
   - { id: mystery-magic-3, name: Mystery Magic 3, t: 37 }
 
+entities:
+  - { id: sleep-statue, kind: statue, pos: { x: -8, z: 24 }, spawnAt: 22, duration: 8, width: 3, height: 6, depth: 1 }
+  - { id: confuse-statue, kind: statue, pos: { x: 8, z: 24 }, spawnAt: 22, duration: 8, width: 3, height: 6, depth: 1 }
+
 events:
   # Lock the boss facing for the whole encounter.
   - type: aoe
@@ -120,7 +124,7 @@ events:
     id: sleep-statue
     time: 22
     name: Left Statue (Sleep)
-    pos: { x: -8, z: 24 }
+    entity: sleep-statue
     linkDuration: 6
     resolveAfter: 8
     rng: true
@@ -128,12 +132,11 @@ events:
     hiddenDebuff: sleep_tether
     applyEffect:
       ref: sleep
-    visual: { kind: statue, width: 3, height: 6, depth: 1 }
   - type: line_link
     id: confuse-statue
     time: 22
     name: Right Statue (Confuse)
-    pos: { x: 8, z: 24 }
+    entity: confuse-statue
     linkDuration: 6
     resolveAfter: 8
     link: sleep-statue
@@ -141,7 +144,6 @@ events:
     hiddenDebuff: confuse_tether
     applyEffect:
       ref: confusion
-    visual: { kind: statue, width: 3, height: 6, depth: 1 }
 
   # Double Trouble — one random member per group carries the debuff.
   - type: effect_select

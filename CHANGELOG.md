@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Crystals, statues and black holes are now authored in one `entities:` block and referenced by id from
+  events and bot patterns. This replaces `crystals:`, `line_link.visual`, `hazard.blackHole`/`spots`,
+  `fromBlackHoleOrb` and `originCrystal`. The replay format is now 4, so older replays are listed as
+  unsupported.
 - The welcome flow is now a guided tour that runs inside the simulator: the overview card is
   followed by spotlight steps on the HUD edit button, the raid selector and the replay button, with
   the rest of the screen dimmed and gameplay input blocked. Reopen it any time via ? -> Getting

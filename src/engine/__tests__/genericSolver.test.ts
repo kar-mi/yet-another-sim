@@ -483,8 +483,8 @@ test("frame: [{ crystal }] rotates using the resolved crystal position", () => {
   const w = world({
     time: 2,
     active: [{ id: "bait", telegraphStart: 0, resolveAt: 5, resolved: false }],
-    crystals: [{ id: "crystal-wind", element: "wind", pos: { x: 9, z: 9 }, spawnAt: 0 }],
-    botSolvers: { generic: [{ when: { mechanic: "bait" }, frame: [{ crystal: "wind" }], spot: { x: 0, z: 5 } }] },
+    entities: [{ id: "crystal-wind", kind: "crystal", element: "wind", pos: { x: 9, z: 9 }, spawnAt: 0 }],
+    botSolvers: { generic: [{ when: { mechanic: "bait" }, frame: [{ entity: "crystal-wind" }], spot: { x: 0, z: 5 } }] },
   });
   const spot = genericSolverWaypoint(player({}), w)!;
   expect(spot.x).toBeCloseTo(3.5355, 3);
@@ -496,10 +496,10 @@ test("frame: [ref, ref] sums a boss position and a crystal position for north", 
     time: 2,
     active: [{ id: "bait", telegraphStart: 0, resolveAt: 5, resolved: false }],
     boss: { id: "primary", pos: { x: 3, z: 0 }, facing: 0 },
-    crystals: [{ id: "crystal-wind", element: "wind", pos: { x: 0, z: 3 }, spawnAt: 0 }],
+    entities: [{ id: "crystal-wind", kind: "crystal", element: "wind", pos: { x: 0, z: 3 }, spawnAt: 0 }],
     botSolvers: { generic: [{
       when: { mechanic: "bait" },
-      frame: [{ boss: { from: "position" } }, { crystal: "wind" }],
+      frame: [{ boss: { from: "position" } }, { entity: "crystal-wind" }],
       spot: { x: 0, z: 5 },
     }] },
   });
@@ -513,10 +513,10 @@ test("mirrorLateral reflects one local spot across left/right crystal configurat
     time: 2,
     active: [{ id: "bait", telegraphStart: 0, resolveAt: 5, resolved: false }],
     boss: { id: "primary", pos: { x: 0, z: 0 }, facing: 0 },
-    crystals: [{ id: "crystal-water", element: "water", pos: { x, z: 9 }, spawnAt: 0 }],
+    entities: [{ id: "crystal-water", kind: "crystal", element: "water", pos: { x, z: 9 }, spawnAt: 0 }],
     botSolvers: { generic: [{
       when: { mechanic: "bait" },
-      frame: [{ boss: { from: "facing" } }, { crystal: "water" }],
+      frame: [{ boss: { from: "facing" } }, { entity: "crystal-water" }],
       mirrorLateral: true,
       spot: { x: 3, z: 4 },
     }] },
@@ -533,10 +533,10 @@ test("mirrorForward reflects one local spot across north/south crystal configura
     time: 2,
     active: [{ id: "bait", telegraphStart: 0, resolveAt: 5, resolved: false }],
     boss: { id: "primary", pos: { x: 0, z: 0 }, facing: 0 },
-    crystals: [{ id: "crystal-water", element: "water", pos: { x: 0, z }, spawnAt: 0 }],
+    entities: [{ id: "crystal-water", kind: "crystal", element: "water", pos: { x: 0, z }, spawnAt: 0 }],
     botSolvers: { generic: [{
       when: { mechanic: "bait" },
-      frame: [{ boss: { from: "facing" } }, { crystal: "water" }],
+      frame: [{ boss: { from: "facing" } }, { entity: "crystal-water" }],
       mirrorForward: true,
       spot: { x: 3, z: 4 },
     }] },
@@ -553,10 +553,10 @@ test("boss-facing frame north ignores positioned refs with matching handedness",
     time: 2,
     active: [{ id: "bait", telegraphStart: 0, resolveAt: 5, resolved: false }],
     boss: { id: "primary", pos: { x: 0, z: 0 }, facing: 0 },
-    crystals: [{ id: "crystal-water", element: "water", pos, spawnAt: 0 }],
+    entities: [{ id: "crystal-water", kind: "crystal", element: "water", pos, spawnAt: 0 }],
     botSolvers: { generic: [{
       when: { mechanic: "bait" },
-      frame: [{ boss: { from: "facing" } }, { crystal: "water" }],
+      frame: [{ boss: { from: "facing" } }, { entity: "crystal-water" }],
       mirrorLateral: true,
       spot: { x: 3, z: 4 },
     }] },
@@ -639,10 +639,10 @@ test("a crystal frame with no matching crystal falls through to the next rule", 
   const w = world({
     time: 2,
     active: [{ id: "bait", telegraphStart: 0, resolveAt: 5, resolved: false }],
-    crystals: [{ id: "crystal-fire", element: "fire", pos: { x: 9, z: 9 }, spawnAt: 0 }],
+    entities: [{ id: "crystal-fire", kind: "crystal", element: "fire", pos: { x: 9, z: 9 }, spawnAt: 0 }],
     botSolvers: {
       generic: [
-        { when: { mechanic: "bait" }, frame: [{ crystal: "wind" }], spot: { x: 1, z: 1 } },
+        { when: { mechanic: "bait" }, frame: [{ entity: "crystal-wind" }], spot: { x: 1, z: 1 } },
         { when: { mechanic: "bait" }, spot: { x: 9, z: 9 } },
       ],
     },
@@ -666,17 +666,20 @@ test("a rule whose frame cannot be computed falls through to the next rule", () 
 });
 
 test("loadBotPatterns converts authored solver spot objects to Vec2 and preserves when conditions", () => {
-  const w = createWorld(applyBotPatterns(loadRaid(baseRaid), loadBotPatterns({
+  const w = createWorld(applyBotPatterns(loadRaid({
+    ...baseRaid,
+    entities: [{ id: "crystal-wind", kind: "crystal", element: "wind", pos: [0, 5] }],
+  }), loadBotPatterns({
     players: {},
     solvers: { generic: [
-      { when: { mechanic: "stack-1.g0", role: "tank" }, frame: [{ crystal: "wind" }], spot: { r: -7, z: 7 } },
+      { when: { mechanic: "stack-1.g0", role: "tank" }, frame: [{ entity: "crystal-wind" }], spot: { r: -7, z: 7 } },
       { when: { mechanic: "stack-1.g0", role: "healer" }, spot: { x: -4, z: 4 } },
     ] },
   })), 1);
 
   expect(w.botSolvers?.generic).toHaveLength(2);
   expect(w.botSolvers?.generic?.[0]?.when).toEqual({ mechanic: "stack-1.g0", role: "tank" });
-  expect(w.botSolvers?.generic?.[0]?.frame).toEqual([{ crystal: "wind" }]);
+  expect(w.botSolvers?.generic?.[0]?.frame).toEqual([{ entity: "crystal-wind" }]);
   expect(w.botSolvers?.generic?.[0]?.spot).toEqual({ x: -7, z: 7 });
   expect(w.botSolvers?.generic?.[1]?.spot).toEqual({ x: -4, z: 4 });
 });
@@ -789,7 +792,7 @@ test("tetherMidpoint returns the live orb-to-holder midpoint", () => {
     ],
     blackHoleTetherOrder: { bh: [{ x: 17, z: 0 }] },
     tetherSources: [{ pos: { x: 17, z: 0 }, tetheredPlayerId: "holder", finalized: false }],
-    botSolvers: { generic: [{ when: { static: true }, tetherMidpoint: { hazardId: "bh", order: 0 } }] },
+    botSolvers: { generic: [{ when: { static: true }, tetherMidpoint: { entity: "bh", order: 0 } }] },
   });
 
   expect(genericSolverWaypoint(player({ id: "interceptor" }), w)).toEqual({ x: 10, z: 2.5 });
@@ -806,8 +809,8 @@ test("tetherMidpoint with a spot sends holders to the pulled soak and non-holder
     tetherSources: [{ pos: { x: 0, z: 10 }, tetheredPlayerId: "holder", finalized: false }],
     botSolvers: { generic: [{
       when: { static: true },
-      tetherMidpoint: { hazardId: "bh", order: 0 },
-      frame: [{ blackHoleTether: { hazardId: "bh", order: 0 } }],
+      tetherMidpoint: { entity: "bh", order: 0 },
+      frame: [{ entity: "bh", order: 0 }],
       spot: { x: 0, z: 4 },
     }] },
   });
@@ -826,8 +829,8 @@ test("tetherMidpoint spot pull clamps at the source", () => {
     tetherSources: [{ pos: { x: 0, z: 1 }, tetheredPlayerId: "holder", finalized: false }],
     botSolvers: { generic: [{
       when: { static: true },
-      tetherMidpoint: { hazardId: "bh", order: 0 },
-      frame: [{ blackHoleTether: { hazardId: "bh", order: 0 } }],
+      tetherMidpoint: { entity: "bh", order: 0 },
+      frame: [{ entity: "bh", order: 0 }],
       spot: { x: 0, z: 0.5 },
     }] },
   });
@@ -842,7 +845,7 @@ test("tetherMidpoint falls through when this bot already holds the tether", () =
     blackHoleTetherOrder: { bh: [{ x: 17, z: 0 }] },
     tetherSources: [{ pos: { x: 17, z: 0 }, tetheredPlayerId: "holder", finalized: false }],
     botSolvers: { generic: [
-      { when: { static: true }, tetherMidpoint: { hazardId: "bh", order: 0 } },
+      { when: { static: true }, tetherMidpoint: { entity: "bh", order: 0 } },
       { when: { static: true }, spot: { x: 9, z: 9 } },
     ] },
   });
@@ -855,7 +858,7 @@ test("tetherMidpoint falls through without a resolved live tether", () => {
     time: 10,
     players: [player({ id: "holder", pos: { x: 3, z: 5 } })],
     botSolvers: { generic: [
-      { when: { static: true }, tetherMidpoint: { hazardId: "bh", order: 0 } },
+      { when: { static: true }, tetherMidpoint: { entity: "bh", order: 0 } },
       { when: { static: true }, spot: { x: 9, z: 9 } },
     ] },
   };
@@ -877,8 +880,8 @@ test("tetherMidpoint schema allows framed spots but still rejects mutually exclu
     players: {},
     solvers: { generic: [{
       when: { debuff: "Headwind" },
-      tetherMidpoint: { hazardId: "bh", order: 0 },
-      frame: [{ blackHoleTether: { hazardId: "bh", order: 0 } }],
+      tetherMidpoint: { entity: "bh", order: 0 },
+      frame: [{ entity: "bh", order: 0 }],
       spot: { r: 0, z: 5 },
     }] },
   })).not.toThrow();
@@ -886,7 +889,7 @@ test("tetherMidpoint schema allows framed spots but still rejects mutually exclu
     players: {},
     solvers: { generic: [{
       when: { mechanic: "lc" },
-      tetherMidpoint: { hazardId: "bh", order: 0 },
+      tetherMidpoint: { entity: "bh", order: 0 },
       limitCutSpread: { spots: [{ r: 0, z: 5 }] },
     }] },
   })).toThrow(/tetherMidpoint cannot be combined with limitCutSpread/);
@@ -897,7 +900,7 @@ test("solver spot schema enforces relative framed and absolute unframed shapes",
     players: {},
     solvers: { generic: [{
       when: { debuff: "Headwind" },
-      frame: [{ crystal: "wind" }],
+      frame: [{ entity: "crystal-wind" }],
       spot: { x: 0, z: 5 },
     }] },
   })).toThrow(/frame requires relative/);

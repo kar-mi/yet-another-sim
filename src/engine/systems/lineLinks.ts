@@ -3,6 +3,7 @@ import type { ActiveLineLink, PendingLineLink } from "@model/types";
 import { applyStatus, overrideStatus, removeStatus } from "@status";
 import { selectLineLinkTargets, knockbackPlayer } from "./helpers";
 import { statusServices } from "./statusServices";
+import { requireEntity } from "../entities/lookup";
 import { cullResolved } from "./util";
 import { LINE_LINK_LINGER } from "@shared/constants";
 
@@ -15,6 +16,7 @@ export function resolveLineLinks(ctx: TickContext): {
   const lineLinks: ActiveLineLink[] = ctx.world.lineLinks.map(link => ({ ...link }));
   for (const pendingLink of ctx.world.pendingLineLinks) {
     if (pendingLink.t <= time) {
+      const pos = pendingLink.entity === undefined ? pendingLink.pos! : requireEntity(ctx.world.entities, pendingLink.entity, "statue").pos;
       let target = pendingLink.target;
       if (pendingLink.target.roleGroups) {
         const linkedIdx = pendingLink.link !== undefined ? groupChoices[pendingLink.link] : undefined;
@@ -25,7 +27,7 @@ export function resolveLineLinks(ctx: TickContext): {
         groupChoices[pendingLink.id] = chosenIdx;
         target = { ...pendingLink.target, roles: pendingLink.target.roleGroups[chosenIdx] };
       }
-      const targets = selectLineLinkTargets(players, pendingLink.pos, target);
+      const targets = selectLineLinkTargets(players, pos, target);
       const resolveAt = pendingLink.t + pendingLink.resolveAfter;
       for (const target of targets) {
         const hidden = overrideStatus(pendingLink.hiddenDebuff, { duration: Math.max(0.01, resolveAt - time), visibility: "invisible" });
@@ -34,7 +36,7 @@ export function resolveLineLinks(ctx: TickContext): {
       lineLinks.push({
         id: pendingLink.id,
         name: pendingLink.name,
-        pos: pendingLink.pos,
+        pos,
         spawnAt: pendingLink.t,
         linkUntil: pendingLink.t + pendingLink.linkDuration,
         resolveAt,
@@ -43,7 +45,6 @@ export function resolveLineLinks(ctx: TickContext): {
         hiddenDebuff: pendingLink.hiddenDebuff,
         applyEffect: pendingLink.applyEffect,
         knockback: pendingLink.knockback,
-        visual: pendingLink.visual,
         resolved: false,
       });
     } else {

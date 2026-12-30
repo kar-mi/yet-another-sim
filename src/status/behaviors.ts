@@ -28,7 +28,7 @@ type Instance<K extends StatusBehaviorKind> = StatusInstance & { behavior: Behav
 type Reapply = (spec: StatusSpec, id?: string) => void;
 
 export type ExpiryContext = {
-  resolvedCrystalFollowUps: Set<string>;
+  resolvedEntityFollowUps: Set<string>;
   resolvedPairedSpreadStacks: Set<string>;
   apply: (actor: StatusActor, spec: StatusSpec, id: string) => void;
 };
@@ -185,16 +185,16 @@ function burstSpreadOnExpiry(status: Instance<"burstSpread">, actor: StatusActor
   services.showAoe(`${status.id}-self`, status.name, selfShape);
   const followUp = behavior.followUp;
   if (!followUp) return;
-  if (followUp.originCrystal !== undefined) {
-    const key = `${status.name}:${followUp.originCrystal}`;
-    if (expiry.resolvedCrystalFollowUps.has(key)) return;
-    expiry.resolvedCrystalFollowUps.add(key);
+  if (followUp.originEntity !== undefined) {
+    const key = `${status.name}:${followUp.originEntity}`;
+    if (expiry.resolvedEntityFollowUps.has(key)) return;
+    expiry.resolvedEntityFollowUps.add(key);
     services.scheduleFollowUp({
       id: status.id,
       t: services.time + 1,
       name: status.name,
       avoidable: status.avoidable,
-      originCrystal: followUp.originCrystal,
+      originEntity: followUp.originEntity,
       followUp,
     });
     return;

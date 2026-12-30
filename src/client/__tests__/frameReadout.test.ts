@@ -49,16 +49,16 @@ describe("frame position readout", () => {
       ...initial,
       boss,
       bosses: [boss],
-      crystals: [{
+      entities: [{
         id: "crystal-fire",
-        element: "fire" as const,
+        kind: "crystal" as const, element: "fire" as const,
         pos: { x: 2, z: 2 },
         spawnAt: 0,
       }],
     };
     const options = positionFrameOptions(world, world.players[0]!);
     const bossOption = options.find(option => option.key === `boss:${boss.id}:facing`)!;
-    const crystalOption = options.find(option => option.key === "crystal:fire")!;
+    const crystalOption = options.find(option => option.key === "entity:crystal-fire")!;
     const combined = combinePositionFrames([bossOption, crystalOption], world)!;
     const expected = genericFrameNorth([bossOption.refs![0]!, crystalOption.refs![0]!], world)!;
 
