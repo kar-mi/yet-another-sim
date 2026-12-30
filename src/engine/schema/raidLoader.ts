@@ -1,4 +1,5 @@
 import { BotPatternsSchema, RaidSchema, type BotPatternsDef, type RaidDef } from "./raidSchema";
+import { solverEntityIssues } from "./raidSchemaEntities";
 
 export function loadRaid(value: unknown): RaidDef {
   const result = RaidSchema.safeParse(value);
@@ -22,6 +23,11 @@ export function applyBotPatterns(raid: RaidDef, botPatterns: BotPatternsDef): Ra
       throw new Error(`Invalid bot pattern data:
 hint "${hint.text}" references unknown event "${hint.event}"`);
     }
+  }
+  const [entityIssue] = solverEntityIssues(botPatterns.solvers, raid.entities);
+  if (entityIssue) {
+    throw new Error(`Invalid bot pattern data:
+${entityIssue.path.join(".")}: ${entityIssue.message}`);
   }
   return {
     ...raid,

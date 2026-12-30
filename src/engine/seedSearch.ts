@@ -25,8 +25,7 @@ export function describeDecisions(raid: RaidDef): DecisionDescription[] {
     add({ key: "pairings", label: "Pairings", options: rangeLabels(pairings.patterns.length, "pattern") });
   }
 
-  raid.crystals?.forEach((entry, i) => {
-    if (entry.kind !== "rotatingTrio") return;
+  raid.entities.filter(entity => entity.kind === "crystalTrio").forEach((_, i) => {
     add({ key: `crystals-${i}-empty`, label: `Crystals ${i + 1} empty spot`, options: rangeLabels(4, "spot") });
     add({ key: `crystals-${i}-swap`, label: `Crystals ${i + 1} fire/water`, options: ["normal", "swapped"] });
   });
@@ -87,10 +86,10 @@ export function describeDecisions(raid: RaidDef): DecisionDescription[] {
     }
   }
 
-  for (const event of raid.events) {
-    if (event.type !== "hazard" || !event.blackHole) continue;
-    add({ key: `black-hole-${event.id}-combo`, label: `${event.name} combo`, options: rangeLabels(event.blackHole.combos.length, "combo") });
-    add({ key: `black-hole-${event.id}-rotation`, label: `${event.name} rotation`, options: ["0", "90", "180", "270"] });
+  for (const entity of raid.entities) {
+    if (entity.kind !== "blackHole" || !entity.combos) continue;
+    add({ key: `black-hole-${entity.id}-combo`, label: `${entity.id} combo`, options: rangeLabels(entity.combos.length, "combo") });
+    add({ key: `black-hole-${entity.id}-rotation`, label: `${entity.id} rotation`, options: ["0", "90", "180", "270"] });
   }
 
   if (raid.optionals?.headSequence?.rng) {

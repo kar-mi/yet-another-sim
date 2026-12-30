@@ -2,6 +2,7 @@ import type { TickContext } from "./context";
 import { resolveBurstFollowUp, tickStatuses } from "@status";
 import { statusServices } from "./statusServices";
 import { addResolvedAoeVisual } from "./effectResolvers";
+import { entityPosition } from "../entities/lookup";
 import { hitPlayersInShape } from "./strikes";
 
 export function applyStatusEffects(ctx: TickContext): void {
@@ -13,7 +14,7 @@ export function applyStatusEffects(ctx: TickContext): void {
       remainingFollowUps.push(pending);
       continue;
     }
-    const origin = ctx.world.crystals.find(crystal => crystal.element === pending.originCrystal)?.pos ?? { x: 0, z: 0 };
+    const origin = entityPosition(ctx.world, { entity: pending.originEntity }) ?? { x: 0, z: 0 };
     resolveBurstFollowUp(services, pending.id, { key: pending.id, name: pending.name, avoidable: pending.avoidable === true }, pending.followUp, origin);
   }
   ctx.pendingBurstSpreadFollowUps = remainingFollowUps;

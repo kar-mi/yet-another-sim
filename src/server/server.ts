@@ -4,7 +4,7 @@ import { BunWebSockets } from "@colyseus/bun-websockets";
 import { RedisDriver } from "@colyseus/redis-driver";
 import { RedisPresence } from "@colyseus/redis-presence";
 import { RelayServerRoom, serverCapacity } from "./relayServerRoom";
-import { capacitySnapshot } from "./relayRoom";
+import { capacitySnapshot } from "./serverCapacity";
 import { logger, serverLogging } from "./logger";
 import { startMetricsServer } from "./metricsServer";
 import { raidCatalog, raidCatalogCacheControl } from "./raidCatalog";

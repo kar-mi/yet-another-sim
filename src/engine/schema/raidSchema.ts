@@ -3,7 +3,8 @@ import { ArenaSchema } from "@arena/schema";
 import { ROSTER, RaidIdSchema } from "@model/protocol";
 import { BOSS_REGISTRY, BOSS_REGISTRY_IDS, DEFAULT_BOSS_ID, isBossRegistryId, type BossRegistryId } from "../bossRegistry";
 import { BotSolversSchema } from "./raidSchemaBotSolvers";
-import { CrystalsSchema, WaymarkSchema } from "./raidSchemaFoundation";
+import { WaymarkSchema } from "./raidSchemaFoundation";
+import { EntitiesSchema, entityRefProblem, indexEntities, solverEntityIssues } from "./raidSchemaEntities";
 import { EventSchema } from "./raidSchemaEvents";
 import { ElementGlyphKindSchema, EventIdSchema, RoleSchema, Vec2Schema, WaypointSchema } from "./raidSchemaPrimitives";
 
@@ -185,7 +186,8 @@ export const RaidSchema = z.object({
   })).optional(),
   waymarks: z.array(WaymarkSchema).optional(),
   hints: z.array(HintSchema).optional(),
-  crystals: CrystalsSchema,
+  entities: EntitiesSchema,
+  crystals: z.never({ error: "crystals was replaced by entities" }).optional(),
   optionals: OptionalsSchema,
   botSolvers: BotSolversSchema,
 }).superRefine((raid, ctx) => {
@@ -240,6 +242,32 @@ export const RaidSchema = z.object({
         });
       }
     });
+  });
+}).superRefine((raid, ctx) => {
+  const { byId: entities, issues } = indexEntities(raid.entities);
+  for (const issue of issues) ctx.addIssue({ code: "custom", ...issue });
+  for (const { path, message } of solverEntityIssues(raid.botSolvers, raid.entities)) {
+    ctx.addIssue({ code: "custom", path: ["botSolvers", ...path], message });
+  }
+  const bossIds = new Set<string>(raid.bosses?.map(boss => boss.id) ?? ["boss"]);
+  raid.entities.forEach((entity, i) => {
+    if (entity.kind === "blackHole" && entity.orderFrom !== undefined && !bossIds.has(entity.orderFrom)) {
+      ctx.addIssue({ code: "custom", path: ["entities", i, "orderFrom"], message: `orderFrom "${entity.orderFrom}" does not match any declared boss id` });
+    }
+  });
+  raid.events.forEach((event, i) => {
+    if (event.type === "tether_source" && event.from) {
+      const problem = entityRefProblem(entities, event.from);
+      if (problem) ctx.addIssue({ code: "custom", path: ["events", i, "from"], message: `tether_source "${event.id}" ${problem}` });
+    }
+    if ((event.type !== "hazard" && event.type !== "line_link") || event.entity === undefined) return;
+    const kind = event.type === "hazard" ? "blackHole" : "statue";
+    const entity = entities.get(event.entity);
+    if (entity?.kind !== kind) {
+      ctx.addIssue({ code: "custom", path: ["events", i, "entity"], message: `${event.type} "${event.id}" must reference a ${kind} entity, not "${event.entity}"` });
+    } else if (event.t < entity.spawnAt || event.t >= entity.expireAt) {
+      ctx.addIssue({ code: "custom", path: ["events", i, "time"], message: `${event.type} "${event.id}" starts outside the lifetime of entity "${event.entity}"` });
+    }
   });
 }).superRefine((raid, ctx) => {
   const eventIds = new Map<string, { type: string; index: number }>();

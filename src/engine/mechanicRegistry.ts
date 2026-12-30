@@ -65,16 +65,11 @@ const forcedMarch: MechanicModule = {
 const hazard: MechanicModule = {
   fromEvent(e, c) {
     if (e.type !== "hazard") return;
-    if (!e.spots || e.spots.length === 0) {
-      throw new Error(`hazard event "${e.id}" resolved with no spots`);
-    }
     c.pendingHazards.push({
       id: e.id,
       t: e.t,
       name: e.name,
-      spots: e.spots.map(toVec2),
-      radius: e.radius,
-      duration: e.duration,
+      entity: e.entity,
       armingTime: e.armingTime,
       applyEffect: e.applyEffect,
     });
@@ -91,7 +86,7 @@ const tethers: MechanicModule = {
       id: e.id,
       t: e.t,
       pos: e.pos && toVec2(e.pos),
-      fromBlackHoleOrb: e.fromBlackHoleOrb,
+      from: e.from,
       finalizeAfter: e.finalizeAfter,
       fireOffsets: e.fireOffsets,
       despawnAfter: e.despawnAfter,
@@ -130,7 +125,8 @@ const lineLinks: MechanicModule = {
       id: e.id,
       t: e.t,
       name: e.name,
-      pos: toVec2(e.pos),
+      pos: e.pos && toVec2(e.pos),
+      entity: e.entity,
       resolveAfter: e.resolveAfter,
       linkDuration: e.linkDuration ?? e.resolveAfter,
       rng: e.rng,
@@ -139,7 +135,6 @@ const lineLinks: MechanicModule = {
       hiddenDebuff: e.hiddenDebuff,
       applyEffect: e.applyEffect,
       knockback: e.knockback && toKnockback(e.knockback),
-      visual: e.visual,
     });
   },
   resolve: ctx => resolveLineLinks(ctx),

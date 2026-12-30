@@ -5,7 +5,7 @@ import { ClientMessageSchema, EMPTY_RAID_ID, MAX_OBSERVERS } from "@model/protoc
 import type { PlaybackState, ServerMessage } from "@model/protocol";
 import { SNAPSHOT_FORMAT_VERSION } from "@model/replay";
 import { WAYMARK_PRESETS } from "@model/waymarkPresets";
-import { capacitySnapshot, EMPTY_LOBBY_TIMEOUT_MS, LOBBY_TIMEOUT_MS, RelayRoom } from "./relayRoom";
+import { EMPTY_LOBBY_TIMEOUT_MS, LOBBY_TIMEOUT_MS, RelayRoom } from "./relayRoom";
 import { createEmptyRaid, loadSessionRaid, type SessionLog } from "./sessionRaid";
 import { worldHash } from "@model/worldHash";
 import { describeDecisions } from "../engine/seedSearch";
@@ -1600,14 +1600,6 @@ test("client message schema rejects out-of-range intent magnitudes", () => {
   });
 
   expect(parsed.success).toBe(false);
-});
-
-test("capacity snapshot reports availability", () => {
-  expect(capacitySnapshot(3, 10)).toEqual({ sessions: 3, maxSessions: 10, availableSessions: 7 });
-});
-
-test("capacity snapshot clamps availability at zero", () => {
-  expect(capacitySnapshot(12, 10)).toEqual({ sessions: 12, maxSessions: 10, availableSessions: 0 });
 });
 
 test("client message schema accepts bot invincibility toggle", () => {

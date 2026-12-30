@@ -1,5 +1,15 @@
 import { ConnectionCounter } from "./rateLimit";
 
+export interface CapacitySnapshot {
+  sessions: number;
+  maxSessions: number;
+  availableSessions: number;
+}
+
+export function capacitySnapshot(sessions: number, maxSessions: number): CapacitySnapshot {
+  return { sessions, maxSessions, availableSessions: Math.max(0, maxSessions - sessions) };
+}
+
 export class ServerCapacity {
   private readonly connectionsByIp: ConnectionCounter;
   private rooms = 0;

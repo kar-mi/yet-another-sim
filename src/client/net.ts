@@ -2,6 +2,8 @@ import { ColyseusTransport } from "./colyseusTransport";
 import { type ClientMessage, type ReplayView, type ServerMessage } from "@model/protocol";
 import type { Intent, World } from "@model/types";
 import { LocalPredictor } from "./predictor";
+import { TargetPredictor } from "./targetPredictor";
+import { movementControl } from "@status";
 import { worldHash } from "@model/worldHash";
 import { getWorldRenderKeys, setWorldRenderKeys } from "./worldRenderKeys";
 import { PERF_ENABLED, perfMonitor } from "./perfMetrics";
@@ -34,6 +36,7 @@ export class NetClient {
   private claimedPlayerId: string | null = null;
   private isHost = false;
   private readonly predictor = new LocalPredictor();
+  private readonly targetPredictor = new TargetPredictor();
   private playing = false;
   private simEndedSent = false;
   private pull = 0;
@@ -52,7 +55,23 @@ export class NetClient {
     if (message.type === "releaseSlot" && this.claimedPlayerId === message.playerId) this.claimedPlayerId = null;
     if (message.type === "claimObserver") this.claimedPlayerId = null;
 
-    return this.transport.send(message);
+    const sent = this.transport.send(message);
+    if (sent && message.type === "intent" && message.intent.cycleTarget && this.canSwapTarget()) {
+      this.targetPredictor.swapSent(performance.now());
+    }
+    return sent;
+  }
+
+  private canSwapTarget(): boolean {
+    const world = this.replica.world;
+    if (!this.playing || !world || world.status !== "running") return false;
+    const local = world.players.find(player => player.id === this.claimedPlayerId);
+    return !!local?.alive && !movementControl(local, world.time).frozen;
+  }
+
+  private resetPrediction(): void {
+    this.predictor.reset();
+    this.targetPredictor.reset();
   }
 
   on<T extends MessageType>(type: T, handler: Handler<T>): () => void {
@@ -66,10 +85,10 @@ export class NetClient {
   getRenderView(now: number, predict?: { intent: Intent; dt: number }): World | null {
     const view = this.renderBuffer.getView(now);
     if (!view) return null;
-    return predict ? this.applyPrediction(view, predict.intent, predict.dt) : view;
+    return predict ? this.applyPrediction(view, predict.intent, predict.dt, now) : view;
   }
 
-  private applyPrediction(view: World, intent: Intent, dt: number): World {
+  private applyPrediction(view: World, intent: Intent, dt: number, now: number): World {
     const authoritative = this.replica.world;
     if (!this.playing || !this.claimedPlayerId || !authoritative || authoritative.status !== "running") return view;
     const authLocal = authoritative.players.find(p => p.id === this.claimedPlayerId);
@@ -84,6 +103,7 @@ export class NetClient {
       pos: predicted.pos,
       facing: predicted.facing,
       y: predicted.y,
+      targetBossId: this.targetPredictor.predict(authoritative.bosses, authLocal.targetBossId, now),
     };
     const world = { ...view, players };
     const renderKeys = getWorldRenderKeys(view);
@@ -110,12 +130,12 @@ export class NetClient {
     if (message.type === "lobby") {
       this.claimedPlayerId = message.slots.find(slot => slot.claimedByYou || slot.queuedByYou)?.playerId ?? null;
       this.isHost = this.participantId !== null && this.participantId === message.hostParticipantId;
-      this.predictor.reset();
+      this.resetPrediction();
     }
     if (message.type === "playback") {
       this.isHost = this.participantId !== null && this.participantId === message.hostParticipantId;
       this.playing = message.state === "playing";
-      this.predictor.reset();
+      this.resetPrediction();
     }
     if (message.type === "started") {
       this.claimedPlayerId = message.yourPlayerId;
@@ -132,7 +152,7 @@ export class NetClient {
       this.claimedPlayerId = null;
       this.isHost = false;
       this.playing = false;
-      this.predictor.reset();
+      this.resetPrediction();
     }
 
     const handlers = this.handlers.get(message.type as MessageType);
@@ -145,7 +165,7 @@ export class NetClient {
     this.pull = message.pull;
     this.simEndedSent = false;
     this.playing = false;
-    this.predictor.reset();
+    this.resetPrediction();
     this.renderBuffer.start(world, this.replica.appliedTick);
   }
 
@@ -155,6 +175,9 @@ export class NetClient {
     const result = this.replica.apply(message.startTick, message.frames);
     if (result.kind === "gap") { perfMonitor.recordResyncRequest(); this.endSession(); return; }
     this.playing = true;
+    for (const frame of message.frames.slice(message.frames.length - result.applied)) {
+      if (this.claimedPlayerId && frame.intents[this.claimedPlayerId]?.cycleTarget) this.targetPredictor.swapApplied();
+    }
     for (const snapshot of result.snapshots) {
       this.renderBuffer.push(snapshot.world, snapshot.tick);
       this.maybeReportHash(snapshot.world, snapshot.tick);

@@ -208,6 +208,41 @@ players:
 | `spawn`   | yes      | Starting `{ x, z }`. |
 | `pattern` | no       | Inline movement waypoints (see below). Usually supplied via a `-bots` file instead. |
 
+## Entities
+
+`entities` lists the objects that stand in the arena without being enemies: crystals, statues and
+black holes. The entity owns **where it is, how big it is and how long it exists**; mechanics point at
+it by id and own the timing and effects. Every entity is drawn from `spawnAt` until `spawnAt + duration`.
+
+```yaml
+entities:
+  - { id: crystal-earth, kind: crystal, element: earth, pos: { x: 0, z: -10 }, spawnAt: 17 }
+  - { id: north-statue, kind: statue, pos: { x: 0, z: 34 }, spawnAt: 4, duration: 10, width: 3, height: 5, depth: 1 }
+  - { id: black-hole-1, kind: blackHole, spawnAt: 37, duration: 14, radius: 1.68, orderFrom: bigkefka, combos: *blackHoleCombos }
+```
+
+| Kind | Fields besides `id` | Used by |
+|------|---------------------|---------|
+| `crystal` | `element` (`wind`/`fire`/`water`/`earth`), `pos`, `spawnAt`, `duration` | bot frames, `followUp.originEntity` |
+| `crystalTrio` | `spots` (exactly 4), `spawnAt`, `duration` | expands to `crystal-wind`, `crystal-fire` and `crystal-water`; reference those ids |
+| `statue` | `pos`, `spawnAt`, `duration`, `width`, `height`, `depth` | `line_link.entity` |
+| `blackHole` | `radius`, `duration` (required), `spawnAt`, `orbs` **or** `combos`, `orderFrom` | `hazard.entity`, `tether_source.from`, bot frames |
+
+- `spawnAt` defaults to `0`. Omit `duration` to keep a crystal or statue for the whole pull.
+- A `crystalTrio` leaves one of its four spots empty by seeded roll. Wind is always opposite the empty
+  spot; fire and water take the other two in seeded order.
+- `orbs` is a fixed list of `{ pos, tether }`. `combos` is a list of such lists: one is picked by seeded
+  roll and rotated by a seeded multiple of 90°.
+- `orderFrom` names the boss whose bearing orders the tether orbs clockwise. It is required as soon as
+  something refers to the black hole by `order`.
+- Entity ids are unique among entities, but are separate from event ids, so a hazard may share its
+  black hole's id.
+- Entities are not part of `eventSets`: an entity still appears when the event using it isn't selected.
+
+A **reference** is `{ entity: <id> }` for a crystal or statue. A black hole needs one of `order` (0/1/2:
+the 1st/2nd/3rd tether orb clockwise from the `orderFrom` boss, locked when its first laser starts) or
+`index` (0/1/2: the tether orb's position in the authored list). Unknown ids fail when the raid loads.
+
 ## Events (the timeline)
 
 Every event has a `type` that selects its schema. `type` defaults to `"aoe"` if omitted,
@@ -609,7 +644,7 @@ Unlike `tether_source`, these lines do not retarget or get intercepted. Excerpt 
   id: north-statue
   time: 4
   name: North Statue
-  pos: { x: 0, z: 34 }
+  entity: north-statue
   linkDuration: 3
   resolveAfter: 10
   target: { roles: [dps], count: 4, mode: closest }
@@ -617,7 +652,6 @@ Unlike `tether_source`, these lines do not retarget or get intercepted. Excerpt 
   applyEffect:
     ref: magic_vulnerability
   knockback: { distance: 12 }
-  visual: { kind: statue, width: 3, height: 5, depth: 1 }
 ```
 
 | Field | Required | Notes |
@@ -626,7 +660,8 @@ Unlike `tether_source`, these lines do not retarget or get intercepted. Excerpt 
 | `id` | yes | Stable mechanic id, unique across the raid file. Used by another line link's `link` field. |
 | `time` | yes | When the link spawns. |
 | `name` | yes | Mechanic name. |
-| `pos` | yes | `{ x, z }` source position. For a north statue, place this outside the arena at positive `z`. |
+| `entity` | one of | Id of the `statue` [entity](#entities) the lines come from. For a north statue, place it outside the arena at positive `z`. |
+| `pos` | one of | `{ x, z }` source position for a link with no visible object. Use instead of `entity`. |
 | `resolveAfter` | yes | Seconds until the link resolves (> 0). |
 | `linkDuration` | no | Seconds the visual lines remain before disappearing. Defaults to `resolveAfter`. |
 | `target` | no | `mode` (`"closest"`/`"furthest"`), `roles`, `playerIds`, and/or `count`. If both `roles` and `playerIds` are set, both filters must match. Defaults to closest alive player. |
@@ -636,8 +671,7 @@ Unlike `tether_source`, these lines do not retarget or get intercepted. Excerpt 
 | `link` | no | With `target.roleGroups`, take the complement of the referenced line link's chosen role group. The source line link must appear earlier, or earlier in the file when `t` is the same. |
 | `hiddenDebuff` | yes | Status catalog id of a debuff applied while the line is active. The engine keeps the registered status (name, icon, behavior) but forces it invisible and sets its duration to end at resolve; it is removed at resolve, so its expiry behavior never fires. |
 | `applyEffect` | no | Visible buff/debuff applied to the linked player at resolve. |
-| `knockback` | no | Knockback applied to each stored target at resolve; defaults to origin `pos` unless `knockback.origin` is set. |
-| `visual` | no | `{ kind: statue }` draws a rectangular statue at `pos`; dimensions default if omitted. |
+| `knockback` | no | Knockback applied to each stored target at resolve; defaults to the link's source position unless `knockback.origin` is set. |
 
 ### `chain` — break-apart pair chains
 
@@ -1369,7 +1403,7 @@ behavior: { kind: plant, direction: option, distance: 6.5, radius: 1.7, armDelay
 - **sleep** — disables all input (movement and actions) for the full `duration`. Not broken by taking damage.
 - **burstSpread** — when the debuff expires, fires two AOEs in order:
   1. **Self-pop** — a shape centered on the carrier hits all players inside for `damage`; everyone hit except the carrier is knocked back `knockbackDistance` (`0` means no knockback). `selfShape` controls the shape: `"circle"` (default — radius `radius`) or `"donut"` (inner radius `selfInner`, outer radius `radius`; `selfInner` is required and must be less than `radius`).
-  2. **Follow-up** (optional) — if `followUp` is set, an AOE is dropped on each of the `count` closest (or furthest, if `mode: "furthest"`) living non-carrier players. By default distance is measured from the carrier; set `originCrystal: fire`, `water`, or `wind` to measure from that resolved elemental crystal instead. `shape`, `radius`, `damage`, `damageType` describe each follow-up circle or donut (`inner` required and < `radius` for donuts). `knockbackDistance` is optional; when omitted no knockback is applied to follow-up hits. A player caught by both the self-pop and a follow-up shape is hit once per shape.
+  2. **Follow-up** (optional) — if `followUp` is set, an AOE is dropped on each of the `count` closest (or furthest, if `mode: "furthest"`) living non-carrier players. By default distance is measured from the carrier; set `originEntity` to a crystal or statue [entity](#entities) id (e.g. `crystal-fire`) to measure from that object instead. `shape`, `radius`, `damage`, `damageType` describe each follow-up circle or donut (`inner` required and < `radius` for donuts). `knockbackDistance` is optional; when omitted no knockback is applied to follow-up hits. A player caught by both the self-pop and a follow-up shape is hit once per shape.
 
   Entropy/Dynamic Fluid example:
   ```yaml
@@ -1384,7 +1418,7 @@ behavior: { kind: plant, direction: option, distance: 6.5, radius: 1.7, armDelay
     followUp:
       mode: closest
       count: 2
-      originCrystal: fire
+      originEntity: crystal-fire
       shape: donut
       radius: 8
       inner: 3
@@ -1403,7 +1437,7 @@ behavior: { kind: plant, direction: option, distance: 6.5, radius: 1.7, armDelay
     followUp:
       mode: closest
       count: 2
-      originCrystal: water
+      originEntity: crystal-water
       shape: circle
       radius: 6
       damage: 80
@@ -1828,8 +1862,8 @@ Fields not covered in the sections above.
 | `tower` | `fallingObjectAlpha` | Opacity of the falling object. |
 | `inverse` | `telegraphAlpha` | Fixed opacity for the shown telegraph footprints. |
 | `forced_march` | `preDelay` / `postDelay` | Seconds the captured player is frozen on the trap before the teleport, and at the destination after it. |
-| `hazard` | `orderFrom` | Boss whose bearing orders the tether orbs clockwise (e.g. `bigkefka`). Required only when a `tether_source` or a bot frame refers to this hazard by clockwise order. |
-| `tether_source` | `fromBlackHoleOrb.order` | Clockwise slot, not a physical orb index: 0/1/2 = the 1st/2nd/3rd orb clockwise from the hazard's `orderFrom` boss, taken from the order locked when the hazard's first laser starts. |
+| `hazard` | `entity` | Id of the `blackHole` [entity](#entities) whose orbs apply `applyEffect` on contact. The hazard is live from its `time` (plus `armingTime`) until the entity expires. |
+| `tether_source` | `from` | `{ entity, order }`, used instead of `pos`: start the tether at a black hole's tether orb. `order` is a clockwise slot, not a physical orb index; see [Entities](#entities). |
 | `divebomb` | `visual` | `"step"` (default): one sphere advancing slot by slot. `"line"`: one sphere per slot, popping in from `from` to `to` to build a line. `line` is purely visual; pair it with `damage: 0`. |
 | `limit_cut` | — | Gives each player a unique numbered marker (1–8) by seeded shuffle; the `effect` template is cloned per player with its marker set to the number. |
 | `limit_cut` | `rotation` | `{ kefkaStart, kefkaClockwise }`, the bot-solver placement basis. Relative north is opposite `kefkaStart` (where Kefka's first divebomb comes from); players rotate opposite to `kefkaClockwise`. Defaults to a north start, counter-clockwise. |

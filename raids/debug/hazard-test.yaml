@@ -34,26 +34,31 @@ players:
     role: dps
     spawn: { x: 5.66, z: -5.66 }
 
+entities:
+  - id: black-hole
+    kind: blackHole
+    spawnAt: 1
+    duration: 12
+    radius: 1.4
+    combos:
+      - - { pos: { x: 0, z: 17 }, tether: true }
+        - { pos: { x: 17, z: 0 }, tether: true }
+        - { pos: { x: 0, z: -17 }, tether: true }
+        - { pos: { x: 5, z: 13 }, tether: false }
+        - { pos: { x: -7, z: 7 }, tether: false }
+        - { pos: { x: 7, z: 7 }, tether: false }
+        - { pos: { x: -13, z: 5 }, tether: false }
+        - { pos: { x: 13, z: -5 }, tether: false }
+        - { pos: { x: -7, z: -7 }, tether: false }
+        - { pos: { x: 6, z: -7 }, tether: false }
+        - { pos: { x: -6, z: -13 }, tether: false }
+
 events:
   - type: hazard
     id: black-hole
     time: 1
     name: Black Hole
-    blackHole:
-      combos:
-        - - { pos: { x: 0, z: 17 }, tether: true }
-          - { pos: { x: 17, z: 0 }, tether: true }
-          - { pos: { x: 0, z: -17 }, tether: true }
-          - { pos: { x: 5, z: 13 }, tether: false }
-          - { pos: { x: -7, z: 7 }, tether: false }
-          - { pos: { x: 7, z: 7 }, tether: false }
-          - { pos: { x: -13, z: 5 }, tether: false }
-          - { pos: { x: 13, z: -5 }, tether: false }
-          - { pos: { x: -7, z: -7 }, tether: false }
-          - { pos: { x: 6, z: -7 }, tether: false }
-          - { pos: { x: -6, z: -13 }, tether: false }
-    radius: 1.4
-    duration: 12
+    entity: black-hole
     applyEffect:
       ref: debug_black_hole_mitigation
 

@@ -39,6 +39,19 @@ lockstep model itself is described in [Deterministic Lockstep](deterministic-loc
 - Every roll consumes all of its RNG draws even when a choice is pinned or forced, so pinning one
   outcome leaves every later roll unchanged.
 
+### Entities (`src/engine/entities/`)
+
+- `world.entities` is resolved in pre-roll and never changes during a pull. The client computes
+  `renderKeys.entities` once per pull, so a system that edited an entity would not be redrawn. State
+  that changes mid-pull (`blackHoleTetherOrder`) lives beside the list, not in it.
+- `placeCrystals` and `placeBlackHoles` are separate because they roll at different points of the
+  pre-roll sequence: crystals after pairings, black holes after event sets. Merging them would change
+  every seed's outcome.
+- Decision keys (`crystals-<n>-*`, where `n` counts trios only, and `black-hole-<id>-*`) are saved in
+  users' RNG pins and referenced by `rngLabels`; renaming them drops both silently.
+- `RaidSchema` ignores unknown top-level keys because raids define `_anchor` keys there. The removed
+  `crystals` key is therefore rejected explicitly rather than ignored.
+
 ### Damage (`src/engine/systems/helpers.ts`, `damageLog.ts`)
 
 - Vulnerability debuffs multiply a hit and are consumed only when the base damage is above 0.
@@ -70,7 +83,7 @@ lockstep model itself is described in [Deterministic Lockstep](deterministic-loc
 - **Group stacks** rebuild their `FloorAoe` every tick from the marked player's live position.
 - **Tethers** keep their target until it dies, and interception is checked before every scheduled
   fire, not just the first.
-- **Black Hole tether order** is locked lazily the first time any of a hazard's lasers promotes,
+- **Black Hole tether order** is locked lazily the first time any of a black hole's lasers promotes,
   sorted clockwise from the `orderFrom` boss (bearing 0 = north, clockwise, i.e. `atan2(x, z)`;
   ties by absolute bearing). A later boss teleport cannot reshuffle it.
 - **Reassign** labels repeat across tower waves, but each wave resolves on a different tick, so
@@ -180,6 +193,7 @@ segment prefix or exact label:
   follow `addControl`. The bars draw as a 2D overlay without 3D occlusion.
 - **Heights:** the AOE telegraph plane is at y = 0.01; arena floor art sits below it to avoid
   z-fighting. The boss ring is at 0.03 and the target ring slightly above.
+  Both show only for the POV player's targeted boss.
 - The arena floor shows a crosshatch until its image loads; the load callback checks
   `isDisposed()` because a quick raid switch can dispose the floor mid-download.
 - **Shared materials:** element floor materials are shared per (element, color, alpha) and must
@@ -265,7 +279,6 @@ together with the workaround. Add new ones here instead of leaving a TODO in the
 | `src/client/render/HandLayer.ts` | Hands are drawn by matching the boss id `bigkefka` and event ids `slap-happy-*` | Hands become an authored visual field |
 | `limit_cut.rotation` (`raidSchemaEvents.ts`, `preRoll.ts`) | Generic mechanic with fight-specific fields `kefkaStart` / `kefkaClockwise` | A second fight needs it; rename them generically |
 | `rotateTowerWaves` (`preRoll.ts`) | Assumes 8 waves and ids ending in `-left` / `-right` | A raid needs another tower layout |
-| `tetherState` (`genericSolver.ts`) | Finds a tether by comparing its position with the hazard's | Tethers carry `{ hazardId, order }` |
 | `fallingCylinder` (tower visual) | Legacy alias for `fallingObject: "cylinder"` | `raids/debug/tower-test.yaml` and the authoring example use `fallingObject` |
 
 ### Libraries and platform

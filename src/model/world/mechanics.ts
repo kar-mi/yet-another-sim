@@ -4,6 +4,7 @@ import type {
   AOEShape, BossRelativeCenter, DamageType, ElementGlyph, ElementGlyphKind, ElementRing, FlashBeforeResolve, Mover,
   PositionalArc, Role, TelegraphMode,
 } from "./foundation";
+import type { TetherOrbRef } from "./raidEntities";
 import type { EffectBundle, EffectSpec, Knockback, Reassign } from "./effects";
 
 export type ActiveMechanic = {
@@ -490,6 +491,7 @@ export type LogEntry = {
 export type TetherSource = {
   id: string;
   pos: Vec2;
+  from?: TetherOrbRef;
   spawnAt: number;
   finalizeAt: number;
   fireTimes: number[];
@@ -517,7 +519,7 @@ export type PendingTether = {
   id: string;
   t: number;
   pos?: Vec2;
-  fromBlackHoleOrb?: { hazardId: string; order: number };
+  from?: TetherOrbRef;
   finalizeAfter: number;
   fireOffsets?: number[];
   despawnAfter?: number;
@@ -536,13 +538,6 @@ export type LineLinkTarget = {
   count?: number;
 };
 
-type LineLinkVisual = {
-  kind: "statue";
-  width: number;
-  height: number;
-  depth: number;
-};
-
 export type ActiveLineLink = {
   id: string;
   name: string;
@@ -555,7 +550,6 @@ export type ActiveLineLink = {
   hiddenDebuff: EffectSpec;
   applyEffect?: EffectSpec;
   knockback?: Knockback;
-  visual?: LineLinkVisual;
   resolved: boolean;
 };
 
@@ -563,7 +557,8 @@ export type PendingLineLink = {
   id: string;
   t: number;
   name: string;
-  pos: Vec2;
+  pos?: Vec2;
+  entity?: string;
   resolveAfter: number;
   linkDuration: number;
   rng: boolean;
@@ -572,7 +567,6 @@ export type PendingLineLink = {
   hiddenDebuff: EffectSpec;
   applyEffect?: EffectSpec;
   knockback?: Knockback;
-  visual?: LineLinkVisual;
 };
 
 export type ActiveChain = {
@@ -646,9 +640,7 @@ export type PendingHazard = {
   id: string;
   t: number;
   name: string;
-  spots: Vec2[];
-  radius: number;
-  duration: number;
+  entity: string;
   armingTime: number;
   applyEffect: EffectSpec;
 };
@@ -656,11 +648,9 @@ export type PendingHazard = {
 export type ActiveHazard = {
   id: string;
   name: string;
-  spots: Vec2[];
-  radius: number;
+  entity: string;
   spawnedAt: number;
   armingTime: number;
-  expireAt: number;
   applyEffect: EffectSpec;
 };
 

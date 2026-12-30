@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "path";
 import { consoleSink, formatRecord, logger, parseLevel, type LogRecord } from "@shared/logger";
 import type { SessionLog } from "./sessionRaid";
@@ -80,11 +80,12 @@ class SessionLogWriter implements SessionLog {
   }
 }
 
-class LogFile {
+export class LogFile {
   private readonly writer: Bun.FileSink;
   private dirty = false;
 
   constructor(path: string) {
+    writeFileSync(path, "");
     this.writer = Bun.file(path).writer();
     setInterval(() => this.flush(), FILE_FLUSH_INTERVAL_MS).unref();
   }

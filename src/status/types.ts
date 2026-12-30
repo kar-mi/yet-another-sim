@@ -2,14 +2,13 @@ import type { Vec2 } from "@shared/math";
 import type { AOEShape } from "@effects";
 
 export type DamageType = "physical" | "magical" | "true";
-export type CrystalElement = "wind" | "fire" | "water" | "earth";
 export type StatusClass = "buff" | "debuff";
 export type CircleOrDonut = "circle" | "donut";
 
 export type BurstFollowUp = {
   mode: "closest" | "furthest";
   count: number;
-  originCrystal?: CrystalElement;
+  originEntity?: string;
   shape: CircleOrDonut;
   radius: number;
   inner?: number;
@@ -120,7 +119,7 @@ export type ApplyEnv<A extends StatusActor = StatusActor> = {
 
 export type ShapeKnockback = { distance: number; origin: Vec2; exemptId?: string };
 
-export type PendingFollowUp = { id: string; t: number; name: string; avoidable?: boolean; originCrystal: CrystalElement; followUp: BurstFollowUp };
+export type PendingFollowUp = { id: string; t: number; name: string; avoidable?: boolean; originEntity: string; followUp: BurstFollowUp };
 export type PendingTwister = { id: string; t: number; name: string; avoidable?: boolean; shape: AOEShape; damage: number; damageType: DamageType };
 type PlacedTrap = { id: string; name: string; pos: Vec2; radius: number; direction: Vec2; distance: number; preDelay: number; armedAt: number; expireAt: number };
 

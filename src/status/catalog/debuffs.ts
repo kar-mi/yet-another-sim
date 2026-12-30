@@ -329,7 +329,7 @@ const DEBUFFS = {
       damage: 8,
       damageType: "magical",
       knockbackDistance: 0,
-      followUp: { mode: "closest", count: 2, originCrystal: "fire", shape: "donut", radius: 8, inner: 3, damage: 12, damageType: "magical" },
+      followUp: { mode: "closest", count: 2, originEntity: "crystal-fire", shape: "donut", radius: 8, inner: 3, damage: 12, damageType: "magical" },
     },
   },
   entropy_long: {
@@ -344,7 +344,7 @@ const DEBUFFS = {
       damage: 8,
       damageType: "magical",
       knockbackDistance: 0,
-      followUp: { mode: "closest", count: 2, originCrystal: "fire", shape: "donut", radius: 8, inner: 3, damage: 12, damageType: "magical" },
+      followUp: { mode: "closest", count: 2, originEntity: "crystal-fire", shape: "donut", radius: 8, inner: 3, damage: 12, damageType: "magical" },
     },
   },
   dynamic_fluid_short: {
@@ -360,7 +360,7 @@ const DEBUFFS = {
       damage: 12,
       damageType: "magical",
       knockbackDistance: 0,
-      followUp: { mode: "closest", count: 2, originCrystal: "water", shape: "circle", radius: 5, damage: 8, damageType: "magical" },
+      followUp: { mode: "closest", count: 2, originEntity: "crystal-water", shape: "circle", radius: 5, damage: 8, damageType: "magical" },
     },
   },
   dynamic_fluid_long: {
@@ -376,7 +376,7 @@ const DEBUFFS = {
       damage: 12,
       damageType: "magical",
       knockbackDistance: 0,
-      followUp: { mode: "closest", count: 2, originCrystal: "water", shape: "circle", radius: 5, damage: 8, damageType: "magical" },
+      followUp: { mode: "closest", count: 2, originEntity: "crystal-water", shape: "circle", radius: 5, damage: 8, damageType: "magical" },
     },
   },
   entropy: {

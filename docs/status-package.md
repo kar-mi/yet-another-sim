@@ -36,7 +36,7 @@ icon that is not in the folder.
 
 `src/model/world/effects.ts` re-exports the package types under their existing names
 (`EffectSpec`, `StatusEffect`, …), and `src/model/world/foundation.ts`
-re-exports `DamageType` and `CrystalElement`, so code that imports `@model/types` keeps working.
+re-exports `DamageType`, so code that imports `@model/types` keeps working.
 
 ## The import boundary
 

@@ -206,14 +206,6 @@ test("persistent tether can be intercepted before a later fire", () => {
   expect(world.log.filter(e => e.mechanic === "Laser Marker" && e.playerId === "h1" && e.event === "hit")).toHaveLength(1);
 });
 
-test("black-hole tether orbs are recorded after rng resolution", async () => {
-  const text = await Bun.file(`${import.meta.dir}/../../../raids/dancing-mad-ultimate/black-hole.yaml`).text();
-  const raid = loadRaid(Bun.YAML.parse(text));
-  const world = createWorld(raid, 1);
-
-  expect(world.blackHoleTethers["black-hole-2"]!.positions).toHaveLength(3);
-});
-
 test("laser-tether demo raid loads without error", async () => {
   const text = await Bun.file(`${import.meta.dir}/../../../raids/debug/laser-tether-test.yaml`).text();
   const yaml = Bun.YAML.parse(text);

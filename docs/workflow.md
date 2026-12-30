@@ -207,8 +207,6 @@ belong in `dependencies`; client-only ones such as Babylon.js belong in `devDepe
 - **Windows / local:** create `.env` from `.env.example`, set `METRICS_TOKEN` (the tracked Compose
   file requires it even though the application can disable metrics by leaving it unset), then
   `docker compose up -d --build`.
-- **Linux server:** `./deploy.sh [branch]` — fetches, hard-resets to `origin/<branch>`, then runs
-  the gitignored server compose file.
 
 Configuration is environment-driven (see `.env.example`):
 
@@ -285,9 +283,9 @@ state *after* that event resolved. See [Authoring Raids](authoring-raids.md#repl
 
   | Class-based | Function-based |
   |-------------|----------------|
-  | `src/server`: rooms, `FrameRelay`/`RelayScheduler`, `ServerLogging`, `ServerCapacity`, rate limits, caches | `src/server`: raid file loading, replay parsing, origin checks |
+  | `src/server`: rooms, the parts `RelayRoom` composes (see [Session lifecycle](./session-lifecycle.md)), `FrameRelay`/`RelayScheduler`, `ServerLogging`, `ServerCapacity`, rate limits, caches | `src/server`: raid file loading, replay parsing, origin checks |
   | `src/client`: `App`, `SessionController`, `LiveView`/`ReplayView`, `NetClient`, `NetLoop`, `InputController`, `PerfMonitor` | `src/client`: view models and formatting (`replayReviewModel`, `chatModel`, `frameReadout`, `pov`), stored preferences |
-  | `src/client/ui`: every panel, modal and widget | `src/client/ui`: `dom`, `hudGeometry`, `hudPresentation`, `guidedTourModel` |
+  | `src/client/ui`: every panel, modal and widget; `HudOverlay` composes the ones in `ui/hud/` | `src/client/ui`: `dom`, `hudGeometry`, `hudPresentation`, `guidedTourModel` |
   | `src/client/render`: `BabylonRenderer` and every `*Layer` | `src/client/render/meshes`: mesh builders and updaters |
   | | `src/engine`: `tick`, mechanic systems, pre-roll, bot solver |
   | | `src/status`, `src/model`, `src/shared`, `src/arena`: operations, schemas, hashing, math, geometry |

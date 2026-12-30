@@ -6,25 +6,6 @@ export const WaymarkSchema = z.object({
   pos: Vec2Schema,
 });
 
-const CrystalSpawnSchema = z.object({
-  kind: z.literal("single").default("single"),
-  element: z.enum(["wind", "fire", "water", "earth"]),
-  pos: Vec2Schema,
-  spawnAt: z.number().nonnegative().optional(),
-});
-const CrystalRotationSchema = z.object({
-  kind: z.literal("rotatingTrio"),
-  spots: z.array(Vec2Schema).length(4),
-  spawnAt: z.number().nonnegative().optional(),
-});
-const CrystalEntrySchema = z.preprocess(
-  value => typeof value === "object" && value !== null && !Array.isArray(value) && !("kind" in value)
-    ? { kind: "single", ...value }
-    : value,
-  z.discriminatedUnion("kind", [CrystalSpawnSchema, CrystalRotationSchema]),
-);
-export const CrystalsSchema = z.array(CrystalEntrySchema).optional();
-
 export const AOEShapeSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("circle"), center: Vec2Schema, radius: z.number().positive() }),
   z.object({ kind: z.literal("donut"), center: Vec2Schema, inner: z.number().nonnegative(), outer: z.number().positive() }),

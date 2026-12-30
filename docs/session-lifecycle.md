@@ -5,6 +5,20 @@ slot state, and the authoritative input log. `RelayServerRoom` wraps it with the
 authentication, rate limiting and boundary validation, and injects the outbound `send` sink; the
 tests inject their own.
 
+`RelayRoom` coordinates these classes, each of which owns one piece of session state:
+
+| Class | Owns |
+|-------|------|
+| `SessionConnections` | Which client socket belongs to which participant; sending and broadcasting |
+| `SessionRoster` | Claimed slots and observer seats, and the roster frozen for the current pull |
+| `PullSettings` | Selected raid and host options, and building the tick-0 `World` from them |
+| `PendingIntents` | Each slot's latest input until the next frame takes it |
+| `PullLog` | The replay file of the current pull and the pull number |
+| `PullSnapshot` | The latest host snapshot, used to start or resync a client |
+| `SharedReplay` | The replay the host is showing and its playback position |
+
+Phase, playback, host and pull epoch stay on `RelayRoom`, because every command checks or changes them.
+
 This page documents the rules that file enforces. For how the relayed frames themselves work, see
 [Deterministic lockstep](./deterministic-lockstep.md); for the player-facing view of the same
 model, see [Getting started](./getting-started.md).

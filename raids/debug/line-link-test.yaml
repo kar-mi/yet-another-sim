@@ -35,12 +35,15 @@ players:
     role: dps
     spawn: { x: 5.66, z: -5.66 }
 
+entities:
+  - { id: north-statue, kind: statue, pos: { x: 0, z: 34 }, spawnAt: 4, duration: 10, width: 3, height: 5, depth: 1 }
+
 events:
   - type: line_link
     id: north-statue
     time: 4
     name: North Statue
-    pos: { x: 0, z: 34 }
+    entity: north-statue
     linkDuration: 3
     resolveAfter: 10
     target: { roles: [dps], count: 4, mode: closest }
@@ -48,4 +51,3 @@ events:
     applyEffect:
       ref: magic_vulnerability
     knockback: { distance: 12 }
-    visual: { kind: statue, width: 3, height: 5, depth: 1 }

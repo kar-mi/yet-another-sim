@@ -49,6 +49,11 @@ export function castForBoss(bossId: string, candidates: CastCandidate[]): CastCa
   return candidates.find(candidate => candidate.bossId === bossId) ?? null;
 }
 
+export function castProgress(cast: CastCandidate, time: number): number {
+  const span = cast.resolveAt - cast.telegraphStart;
+  return span > 0 ? Math.min(1, (time - cast.telegraphStart) / span) : 1;
+}
+
 export function formatBossCastLabel(bossId: string): string {
   const label = bossId.toUpperCase();
   return label.length > 5 ? `${label.slice(0, 5)}..` : label;

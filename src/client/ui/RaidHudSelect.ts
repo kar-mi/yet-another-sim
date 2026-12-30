@@ -1,7 +1,7 @@
 import { EMPTY_RAID_ID, type BotPatternOption, type DecisionDescription, type PlaybackState, type RaidCategory, type SessionPhase } from "@model/protocol";
 import { RAID_CHANGE_START_DELAY_MS } from "@shared/constants";
 import type { NetClient } from "../net";
-import { el } from "./dom";
+import { el, svg } from "./dom";
 import type { LobbyMessage } from "./MainMenu";
 import { RaidPicker } from "./RaidPicker";
 import { LoadingOverlay } from "./LoadingOverlay";
@@ -27,6 +27,24 @@ export interface RaidHudSession {
   botPatternId?: string | null;
   botsInvincible?: boolean;
   botsInvisible?: boolean;
+}
+
+const PLAYBACK_ICONS = {
+  play: "M8 5v14l11-7z",
+  pause: "M6 5h4v14H6zM14 5h4v14h-4z",
+  stop: "M6 6h12v12H6z",
+  restart: "M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z",
+};
+
+function playbackIcon(icon: keyof typeof PLAYBACK_ICONS): SVGSVGElement {
+  const root = svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" });
+  root.append(svg("path", { d: PLAYBACK_ICONS[icon] }));
+  return root;
+}
+
+function setButtonLabel(btn: HTMLButtonElement, label: string): void {
+  btn.title = label;
+  btn.setAttribute("aria-label", label);
 }
 
 function parseLabel(label: string): number | null {
@@ -268,10 +286,10 @@ export class RaidHudSelect {
     this.selectedRaidId = session.selectedRaidId;
     this.playback = replay?.playback ?? null;
 
-    this.playBtn = this.createButton("PLAY", () => this.play());
-    this.pauseBtn = this.createButton("PAUSE", () => this.playback ? this.playback.pause() : net.send({ type: "pause" }));
-    this.stopBtn = this.createButton("STOP", () => net.send({ type: "stop" }));
-    this.restartBtn = this.createButton("RESTART", () => this.playback ? this.playback.restart() : net.send({ type: "restart" }));
+    this.playBtn = this.createPlaybackButton("play", "PLAY", () => this.play());
+    this.pauseBtn = this.createPlaybackButton("pause", "PAUSE", () => this.playback ? this.playback.pause() : net.send({ type: "pause" }));
+    this.stopBtn = this.createPlaybackButton("stop", "STOP", () => net.send({ type: "stop" }));
+    this.restartBtn = this.createPlaybackButton("restart", "RESTART", () => this.playback ? this.playback.restart() : net.send({ type: "restart" }));
     const controls = el("div", { className: "yas-playback-controls" }, replay
       ? [this.playBtn, this.pauseBtn, this.restartBtn]
       : [this.playBtn, this.pauseBtn, this.stopBtn, this.restartBtn]);
@@ -324,8 +342,14 @@ export class RaidHudSelect {
     return !this.playback && this.phase === "workshop" && this.selectedRaidId !== EMPTY_RAID_ID;
   }
 
-  private createButton(textContent: string, onClick: () => void): HTMLButtonElement {
-    const button = el("button", { type: "button", textContent, disabled: !this.canControl });
+  private createPlaybackButton(icon: keyof typeof PLAYBACK_ICONS, label: string, onClick: () => void): HTMLButtonElement {
+    const button = this.createButton(playbackIcon(icon), onClick);
+    setButtonLabel(button, label);
+    return button;
+  }
+
+  private createButton(content: Node | string, onClick: () => void): HTMLButtonElement {
+    const button = el("button", { type: "button", disabled: !this.canControl }, [content]);
     button.addEventListener("click", () => {
       button.blur();
       onClick();
@@ -356,7 +380,7 @@ export class RaidHudSelect {
   private syncPlayback(state: PlaybackState): void {
     this.lastState = state;
     const { startsRaid, canControl } = this;
-    this.playBtn.textContent = startsRaid || (!this.playback && state === "stopped") ? "START" : "PLAY";
+    setButtonLabel(this.playBtn, startsRaid || (!this.playback && state === "stopped") ? "START" : "PLAY");
     this.playBtn.disabled = !canControl || (!startsRaid && (state === "playing" || state === "done"));
     this.pauseBtn.disabled = !canControl || state !== "playing";
     this.stopBtn.disabled = !canControl || state === "stopped";

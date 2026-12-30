@@ -54,13 +54,13 @@ solvers:
     - when: { static: true }
       startAt: 24
       endAt: 36
-      frame: [{ crystal: wind }]
+      frame: [{ entity: crystal-wind }]
       spots:
         ot: { r: 0, z: 4.5 }
 
     # Once Thunder III snapshots Exdeath, OT moves farther along the same Wind-frame line.
     - when: { mechanic: thunder-iii-get-out }
-      frame: [{ crystal: wind }]
+      frame: [{ entity: crystal-wind }]
       spots:
         ot: { r: 0, z: 14 }
 
@@ -68,7 +68,7 @@ solvers:
     - when: { static: true }
       startAt: 24
       endAt: 43
-      frame: [{ crystal: wind }]
+      frame: [{ entity: crystal-wind }]
       spots:
         mt: { r: 0, z: 18 }
         h1: { r: 6, z: 16 }
@@ -80,7 +80,7 @@ solvers:
     - when: { static: true } # 
       startAt: 36
       endAt: 47
-      frame: [{ crystal: wind }]
+      frame: [{ entity: crystal-wind }]
       spots:
         ot: { r: 0, z: 4.5 }
         mt: { r: 0, z: 4.5 }
@@ -90,14 +90,14 @@ solvers:
     - when: { partyDebuff: Entropy Short }
       startAt: 24
       endAt: 43
-      frame: [{ crystal: fire }]
+      frame: [{ entity: crystal-fire }]
       spots:
         r1: { r: -5, z: 14 }
         r2: { r: 5, z: 14 }
     - when: { partyDebuff: Dynamic Fluid Short }
       startAt: 24
       endAt: 43
-      frame: [{ crystal: water }]
+      frame: [{ entity: crystal-water }]
       spots:
         r1: { r: -5, z: 14 }
         r2: { r: 5, z: 14 }
@@ -107,7 +107,7 @@ solvers:
     - when: { static: true }
       startAt: 43
       endAt: 53
-      frame: [{ crystal: wind }]
+      frame: [{ entity: crystal-wind }]
       spots:
         r1: { r: 0, z: 14 }
         r2: { r: 0, z: 14 }
@@ -116,7 +116,7 @@ solvers:
     - when: { static: true }
       startAt: 53
       endAt: 60
-      frame: [{ crystal: wind }]
+      frame: [{ entity: crystal-wind }]
       spots:
         mt: { r: 0, z: 18 }
         ot: { r: 0, z: 18 }
@@ -128,7 +128,7 @@ solvers:
     - when: { partyDebuff: Entropy Long }
       startAt: 53
       endAt: 60
-      frame: [{ crystal: fire }]
+      frame: [{ entity: crystal-fire }]
       spots:
         r1: { r: 4, z: 10 } #maybe adjust this, so that its in line with the south intercard of the boss if boss was at wind
         r2: { r: -4, z: 14 }
@@ -136,7 +136,7 @@ solvers:
     - when: { partyDebuff: Dynamic Fluid Long }
       startAt: 53
       endAt: 60
-      frame: [{ crystal: water }]
+      frame: [{ entity: crystal-water }]
       spots:
         r1: { r: 4, z: 10 } # maybe adjust this, so that its in line with the south intercard of the boss if boss was at wind
         r2: { r: -4, z: 14 }
@@ -209,50 +209,50 @@ solvers:
 
     # Latitude ranged — Dynamic Fluid Long baits the water crystal, Entropy Long the fire crystal.
     - when: { mechanic: [implosion-1-a, implosion-1-b], endingFacing: { event: implosion-1-a, offset: -1.5707963267948966 }, partyDebuff: Dynamic Fluid Long }
-      frame: [{ boss: { id: chaos, from: facing } }, { crystal : water }]
+      frame: [{ boss: { id: chaos, from: facing } }, { entity: crystal-water }]
       origin: { boss: chaos }
       mirrorLateral: true
       spots: &latRanged
         r1:  { r: 15.60, z: -16.20 }
         r2:  { r: 7.00, z: -7.96 }
     - when: { mechanic: [implosion-2-a, implosion-2-b], endingFacing: { event: implosion-2-a, offset: -1.5707963267948966 }, partyDebuff: Dynamic Fluid Long }
-      frame: [{ boss: { id: chaos, from: facing } }, { crystal : water }]
+      frame: [{ boss: { id: chaos, from: facing } }, { entity: crystal-water }]
       origin: { boss: chaos }
       mirrorLateral: true
       spots: *latRanged
 
     - when: { mechanic: [implosion-1-a, implosion-1-b], endingFacing: { event: implosion-1-a, offset: -1.5707963267948966 }, partyDebuff: Entropy Long }
-      frame: [{ boss: { id: chaos, from: facing } }, { crystal : fire }]
+      frame: [{ boss: { id: chaos, from: facing } }, { entity: crystal-fire }]
       origin: { boss: chaos }
       mirrorLateral: true
       spots: *latRanged
     - when: { mechanic: [implosion-2-a, implosion-2-b], endingFacing: { event: implosion-2-a, offset: -1.5707963267948966 }, partyDebuff: Entropy Long }
-      frame: [{ boss: { id: chaos, from: facing } }, { crystal : fire }]
+      frame: [{ boss: { id: chaos, from: facing } }, { entity: crystal-fire }]
       origin: { boss: chaos }
       mirrorLateral: true
       spots: *latRanged
 
     # Longitude ranged — Dynamic Fluid Long baits the water crystal, Entropy Long the fire crystal.
     - when: { mechanic: [implosion-1-a, implosion-1-b], endingFacing: { event: implosion-1-a, offset: 0 }, partyDebuff: Dynamic Fluid Long }
-      frame: [{ boss: { id: chaos, from: facing } }, { crystal : water }]
+      frame: [{ boss: { id: chaos, from: facing } }, { entity: crystal-water }]
       origin: { boss: chaos }
       mirrorLateral: true
       spots: &lonRanged
         r1: { r: 17.10, z: -10.66 }
         r2: { r: 8.31, z: -7.96 }
     - when: { mechanic: [implosion-2-a, implosion-2-b], endingFacing: { event: implosion-2-a, offset: 0 }, partyDebuff: Dynamic Fluid Long }
-      frame: [{ boss: { id: chaos, from: facing } }, { crystal : water }]
+      frame: [{ boss: { id: chaos, from: facing } }, { entity: crystal-water }]
       origin: { boss: chaos }
       mirrorLateral: true
       spots: *lonRanged
 
     - when: { mechanic: [implosion-1-a, implosion-1-b], endingFacing: { event: implosion-1-a, offset: 0 }, partyDebuff: Entropy Long }
-      frame: [{ boss: { id: chaos, from: facing } }, { crystal : fire }]
+      frame: [{ boss: { id: chaos, from: facing } }, { entity: crystal-fire }]
       origin: { boss: chaos }
       mirrorLateral: true
       spots: *lonRanged
     - when: { mechanic: [implosion-2-a, implosion-2-b], endingFacing: { event: implosion-2-a, offset: 0 }, partyDebuff: Entropy Long }
-      frame: [{ boss: { id: chaos, from: facing } }, { crystal : fire }]
+      frame: [{ boss: { id: chaos, from: facing } }, { entity: crystal-fire }]
       origin: { boss: chaos }
       mirrorLateral: true
       spots: *lonRanged
@@ -263,13 +263,13 @@ solvers:
     - when: { static: true }
       startAt: 68
       endAt: 81
-      frame: [{ crystal: wind }]
+      frame: [{ entity: crystal-wind }]
       spots:
         ot: { r: 0, z: 4 }
 
     # Vacuum Wave + Umbra Smash (t:81–88): one bot baits furthest; the rest stack for knockback.
     - when: { mechanic: [vacuum-wave, umbra-smash] }
-      frame: [{ crystal: wind }]
+      frame: [{ entity: crystal-wind }]
       spots:
         mt: { r: 0, z: 8 }
         ot: { r: 0, z: 8 }
@@ -283,12 +283,12 @@ solvers:
     # Vacuum Wave (t:81–88): stack west of exdeath; KB pushes group further west, stays in arena.
     # Headwind/Tailwind facing is not auto set, this needs to be fixed
     - when: { mechanic: vacuum-wave }
-      frame: [{ crystal: wind }]
+      frame: [{ entity: crystal-wind }]
       spot: { r: 0, z: 8 }
 
     # Bowels stack (t:90–93): Part C still needs retune for partner stacks.
     - when: { mechanic: bowels-stack }
-      frame: [{ crystal: wind }]
+      frame: [{ entity: crystal-wind }]
       spot: { r: 0, z: 0 }
 
     # Limit Cut (gated on the bowels-limit-cut mechanic, live t:91–100): each bot fans out to its

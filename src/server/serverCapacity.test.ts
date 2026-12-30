@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { ServerCapacity } from "./serverCapacity";
+import { capacitySnapshot, ServerCapacity } from "./serverCapacity";
 
 test("rooms are reserved up to the maximum and freed on release", () => {
   const capacity = new ServerCapacity(1, 10);
@@ -28,4 +28,12 @@ test("instances do not share counts", () => {
   first.tryConnect("a");
   expect(second.activeRooms).toBe(0);
   expect(second.tryConnect("a")).toBe(true);
+});
+
+test("capacity snapshot reports availability", () => {
+  expect(capacitySnapshot(3, 10)).toEqual({ sessions: 3, maxSessions: 10, availableSessions: 7 });
+});
+
+test("capacity snapshot clamps availability at zero", () => {
+  expect(capacitySnapshot(12, 10)).toEqual({ sessions: 12, maxSessions: 10, availableSessions: 0 });
 });

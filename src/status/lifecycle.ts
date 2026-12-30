@@ -5,7 +5,7 @@ import { expiresWithin, isStatusActive } from "./state";
 
 export function tickStatuses<A extends StatusActor>(services: StatusServices<A>, acted: (actor: A) => boolean): void {
   const expiry: ExpiryContext = {
-    resolvedCrystalFollowUps: new Set(),
+    resolvedEntityFollowUps: new Set(),
     resolvedPairedSpreadStacks: new Set(),
     apply: (actor, spec, id) => applyStatus(actor, spec, id, services as StatusServices),
   };

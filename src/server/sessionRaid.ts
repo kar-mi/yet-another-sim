@@ -40,6 +40,7 @@ export function createEmptyRaid(): RaidDef {
     bosses: [{ id: "boss", targetable: true, hidden: false, sink: 0, ...boss }],
     players,
     events: [],
+    entities: [],
   };
 }
 

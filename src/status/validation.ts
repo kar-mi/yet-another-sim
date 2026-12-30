@@ -28,10 +28,10 @@ const BEHAVIOR_SCHEMAS = {
     knockbackDistance: z.number().nonnegative().default(6),
     selfShape: CircleOrDonutSchema.default("circle"),
     selfInner: z.number().positive().optional(),
-    followUp: z.object({
+    followUp: z.strictObject({
       mode: z.enum(["closest", "furthest"]).default("closest"),
       count: z.number().int().positive().default(2),
-      originCrystal: z.enum(["wind", "fire", "water", "earth"]).optional(),
+      originEntity: z.string().min(1).optional(),
       shape: CircleOrDonutSchema.default("circle"),
       radius: z.number().positive(),
       inner: z.number().positive().optional(),

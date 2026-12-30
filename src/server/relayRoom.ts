@@ -1,45 +1,22 @@
-import { TICK_RATE } from "@shared/constants";
-import { createWorld } from "../engine/world";
-import { makeSeed } from "@shared/rng";
 import type { RaidDef } from "../engine/schema/raidSchema";
-import { EMPTY_RAID_ID, MAX_OBSERVERS, type BotPatternOption, type ClientMessage, type Frame, type LobbySlot, type PlaybackState, type ReplayView, type ServerMessage, type SessionPhase, type SystemEvent, type TransitionReason } from "@model/protocol";
+import { EMPTY_RAID_ID, MAX_OBSERVERS, type ClientMessage, type Frame, type LobbySlot, type PlaybackState, type ReplayView, type ServerMessage, type SessionPhase, type SystemEvent, type TransitionReason } from "@model/protocol";
 import type { Intent, Intents, World } from "@model/types";
 import { logger } from "@shared/logger";
-import { WAYMARK_PRESETS, isWaymarkPresetId } from "@model/waymarkPresets";
+import { isWaymarkPresetId } from "@model/waymarkPresets";
 import { describeDecisions, validateRngConstraints } from "../engine/seedSearch";
-import type { RngConstraints } from "../engine/preRoll";
 import { DesyncTracker } from "./desyncTracker";
 import { FrameRelay } from "./frameRelay";
-import { createEmptyRaid, mergePendingIntent, type SessionLog } from "./sessionRaid";
+import { PendingIntents } from "./pendingIntents";
+import { PullLog } from "./pullLog";
+import { PullSettings } from "./pullSettings";
 import { PullSnapshot } from "./pullSnapshot";
-
-function botPatternOptionsFor(raid: RaidDef): BotPatternOption[] {
-  if (raid.botPatternOptions) return raid.botPatternOptions.map(option => ({ id: option.id, name: option.name }));
-  if (raid.botPatterns) return [{ id: "default", name: "Default" }];
-  return [];
-}
-
-function defaultBotPatternId(raid: RaidDef): string | null {
-  return botPatternOptionsFor(raid)[0]?.id ?? null;
-}
-
-function sameConstraints(a: RngConstraints, b: RngConstraints): boolean {
-  const keys = Object.keys(a);
-  return keys.length === Object.keys(b).length && keys.every(key => a[key] === b[key]);
-}
+import { SessionConnections, type Broadcast, type Send } from "./sessionConnections";
+import { createEmptyRaid, type SessionLog } from "./sessionRaid";
+import { SessionRoster } from "./sessionRoster";
+import { SharedReplay } from "./sharedReplay";
 
 export const LOBBY_TIMEOUT_MS = 10 * 60 * 1000;
 export const EMPTY_LOBBY_TIMEOUT_MS = 90 * 1000;
-
-export interface CapacitySnapshot {
-  sessions: number;
-  maxSessions: number;
-  availableSessions: number;
-}
-
-export function capacitySnapshot(sessions: number, maxSessions: number): CapacitySnapshot {
-  return { sessions, maxSessions, availableSessions: Math.max(0, maxSessions - sessions) };
-}
 
 export interface RelayRoomInitOptions {
   id: string;
@@ -51,98 +28,84 @@ export interface RelayRoomInitOptions {
   createSessionLog?: (sessionId: string) => SessionLog;
 }
 
-type Send = (clientId: string, message: ServerMessage) => void;
-type Broadcast = (clientIds: string[], message: ServerMessage) => void;
-const idleIntent: Intent = { move: { x: 0, z: 0 } };
-
 export class RelayRoom {
   id = "";
   raidId = "";
-  selectedRaidId = "";
   phase: SessionPhase = "setup";
   playback: PlaybackState = "idle";
-  readonly slots = new Map<string, string | null>();
-  readonly observers = new Set<string>();
-  readonly pullRoster = new Map<string, string>();
-  readonly pullObservers = new Set<string>();
   hostParticipantId = "";
   world!: World;
 
   private raid!: RaidDef;
-  private selectedRaid!: RaidDef;
+  private settings!: PullSettings;
+  private connections!: SessionConnections;
+  private relay!: FrameRelay;
+  private desync!: DesyncTracker;
+  private pullLog!: PullLog;
+  private replay!: SharedReplay;
+  private readonly roster = new SessionRoster();
+  private readonly intents = new PendingIntents();
+  private readonly pullSnapshot = new PullSnapshot();
   private readonly workshopRaid = createEmptyRaid();
-  private readonly connections = new Map<string, string>();
-  private readonly participants = new Map<string, string>();
-  private send!: Send;
-  private broadcast!: Broadcast;
-  private readonly latestIntents = new Map<string, Intent>();
   private now: () => number = Date.now;
   private lastActivity = 0;
   private lobbyTimeoutMs = LOBBY_TIMEOUT_MS;
-  private relay!: FrameRelay;
-  private autoTick = true;
-  private desync!: DesyncTracker;
-  private createSessionLog: ((sessionId: string) => SessionLog) | null = null;
-  private sessionLog: SessionLog | null = null;
-  private pullNumber = 0;
-  private botsInvincible = false;
-  private botsInvisible = false;
-  private readonly pullSnapshot = new PullSnapshot();
-  private rngConstraints: RngConstraints = {};
-  private waymarkPresetId: string | null = null;
-  private hintsEnabled = false;
-  private botPatternId: string | null = null;
-  private lastSeed: number | null = null;
   pullEpoch = 0;
-  private replayView: (ReplayView & { at: number }) | null = null;
+
+  get selectedRaidId(): string {
+    return this.settings.raidId;
+  }
+
+  get slots(): ReadonlyMap<string, string | null> {
+    return this.roster.slots;
+  }
+
+  get observers(): ReadonlySet<string> {
+    return this.roster.observers;
+  }
+
+  get pullRoster(): ReadonlyMap<string, string> {
+    return this.roster.pullSlots;
+  }
+
+  get pullObservers(): ReadonlySet<string> {
+    return this.roster.pullObservers;
+  }
 
   get inputLog(): Frame[] {
     return this.relay.inputLog;
   }
 
   init(options: RelayRoomInitOptions & { send: Send; broadcast?: Broadcast }): void {
-    this.send = options.send;
-    this.broadcast = options.broadcast ?? ((clientIds, message) => { for (const clientId of clientIds) this.send(clientId, message); });
+    this.connections = new SessionConnections(options.send, options.broadcast);
     this.id = options.id;
     this.raidId = options.raidId;
-    this.selectedRaidId = options.raidId;
     this.raid = options.raid;
-    this.selectedRaid = options.raid;
-    this.botPatternId = defaultBotPatternId(this.selectedRaid);
+    this.settings = new PullSettings(options.raidId, options.raid);
     this.now = options.now ?? Date.now;
     this.lobbyTimeoutMs = options.lobbyTimeoutMs ?? LOBBY_TIMEOUT_MS;
-    this.createSessionLog = options.createSessionLog ?? null;
     this.lastActivity = this.now();
     this.desync = new DesyncTracker({ sessionId: this.id, now: this.now, onDesync: participantId => this.resync(participantId) });
-    this.autoTick = options.autoTick ?? true;
+    this.pullLog = new PullLog(this.id, options.createSessionLog);
+    this.replay = new SharedReplay(this.now);
     this.relay = new FrameRelay({
       now: this.now,
-      autoTick: this.autoTick,
-      sessionLog: () => this.sessionLog,
+      autoTick: options.autoTick ?? true,
+      sessionLog: () => this.pullLog.current,
       buildFrame: () => this.buildFrame(),
-      onFrames: (startTick, frames) => this.broadcastPull({ type: "frames", startTick, frames }),
+      onFrames: (startTick, frames) => this.connections.broadcast({ type: "frames", startTick, frames }, id => this.roster.inPull(id)),
       onCeiling: () => this.endPullDefensively(),
       isRunning: () => this.playback === "playing",
     });
 
-    for (const player of this.selectedRaid.players) this.slots.set(player.id, null);
+    this.roster.addSlots(options.raid.players.map(player => player.id));
     this.world = this.freshWorld();
     this.resetPull();
   }
 
-  private sendTo(participantId: string, message: ServerMessage): void {
-    const clientId = this.connections.get(participantId);
-    if (clientId === undefined) return;
-    this.send(clientId, message);
-  }
-
   join(clientId: string, participantId: string): void {
     this.touch();
-    const previousClientId = this.connections.get(participantId);
-    const reconnecting = previousClientId !== undefined;
-    if (previousClientId !== undefined) this.participants.delete(previousClientId);
-    this.connections.set(participantId, clientId);
-    this.participants.set(clientId, participantId);
+    const { reconnecting } = this.connections.connect(clientId, participantId);
     if (!this.hostParticipantId) this.hostParticipantId = participantId;
 
     if (reconnecting && this.phase === "raid" && this.leavePull(participantId)) {
@@ -234,21 +197,14 @@ export class RelayRoom {
   setRaid(participantId: string, raidId: string, raid: RaidDef): void {
     if (!this.connections.has(participantId)) return;
     this.touch();
-    if (participantId !== this.hostParticipantId) {
-      this.sendError(participantId, "Only the host can change the raid");
-      return;
-    }
+    if (!this.requireHost(participantId, "change the raid")) return;
     if (this.phase === "raid" && this.playback === "playing") {
       this.sendError(participantId, "Stop or pause before changing raid");
       return;
     }
     if (raidId === this.selectedRaidId) return;
 
-    this.selectedRaidId = raidId;
-    this.selectedRaid = raid;
-    this.rngConstraints = {};
-    this.waymarkPresetId = null;
-    this.botPatternId = defaultBotPatternId(this.selectedRaid);
+    this.settings.selectRaid(raidId, raid);
     if (raidId !== EMPTY_RAID_ID) this.broadcastSystem({ kind: "raidSelected", raidName: raid.name });
 
     if (this.phase === "setup" || raidId === EMPTY_RAID_ID) {
@@ -261,7 +217,7 @@ export class RelayRoom {
     }
 
     this.relay.stop();
-    this.closePullLog();
+    this.pullLog.close();
     this.phase = "raid";
     this.loadPull(raidId, raid, "stopped");
     this.broadcastLobby();
@@ -271,17 +227,14 @@ export class RelayRoom {
   }
 
   enterWorkshop(participantId: string): void {
-    if (participantId !== this.hostParticipantId) {
-      this.sendError(participantId, "Only the host can open the lobby");
-      return;
-    }
+    if (!this.requireHost(participantId, "open the lobby")) return;
     if (this.phase === "workshop") return;
     if (this.phase === "raid" && this.playback === "playing") {
       this.sendError(participantId, "Stop the raid before opening the lobby");
       return;
     }
 
-    this.closePullLog();
+    this.pullLog.close();
     this.phase = "workshop";
     this.loadPull(EMPTY_RAID_ID, this.workshopRaid, "playing");
     this.relay.start();
@@ -292,10 +245,7 @@ export class RelayRoom {
   }
 
   play(participantId: string): void {
-    if (participantId !== this.hostParticipantId) {
-      this.sendError(participantId, "Only the host can play");
-      return;
-    }
+    if (!this.requireHost(participantId, "play")) return;
     if (this.phase === "setup") {
       this.sendError(participantId, "Open the lobby before playing");
       return;
@@ -319,10 +269,7 @@ export class RelayRoom {
   }
 
   pause(participantId: string): void {
-    if (participantId !== this.hostParticipantId) {
-      this.sendError(participantId, "Only the host can pause");
-      return;
-    }
+    if (!this.requireHost(participantId, "pause")) return;
     if (this.playback !== "playing") return;
 
     this.relay.flush();
@@ -333,14 +280,11 @@ export class RelayRoom {
   }
 
   stop(participantId: string): void {
-    if (participantId !== this.hostParticipantId) {
-      this.sendError(participantId, "Only the host can stop");
-      return;
-    }
+    if (!this.requireHost(participantId, "stop")) return;
     if (this.phase === "setup") return;
 
     this.relay.stop();
-    this.closePullLog();
+    this.pullLog.close();
     this.loadPull(this.raidId, this.raid, "stopped");
     this.broadcastLobby();
     this.broadcastStarted();
@@ -349,38 +293,23 @@ export class RelayRoom {
   }
 
   setReplay(participantId: string, view: ReplayView | null): void {
-    if (participantId !== this.hostParticipantId) {
-      this.sendError(participantId, "Only the host can control replays");
-      return;
-    }
-    const opening = view !== null && view.pull !== this.replayView?.pull;
-    if (opening && this.phase !== "setup" && this.playback !== "stopped") this.stop(participantId);
-    this.replayView = view ? { ...view, at: this.now() } : null;
-    this.broadcastAll(this.replayMessage());
+    if (!this.requireHost(participantId, "control replays")) return;
+    if (this.replay.opens(view) && this.phase !== "setup" && this.playback !== "stopped") this.stop(participantId);
+    this.replay.set(view);
+    this.broadcastAll(this.replay.message());
   }
 
   sendReplay(participantId: string): void {
-    this.sendTo(participantId, this.replayMessage());
+    this.sendTo(participantId, this.replay.message());
   }
 
   private clearReplay(): void {
-    if (!this.replayView) return;
-    this.replayView = null;
-    this.broadcastAll(this.replayMessage());
-  }
-
-  private replayMessage(): ServerMessage {
-    const view = this.replayView;
-    if (!view) return { type: "replay", view: null };
-    const elapsed = view.playing ? Math.floor((this.now() - view.at) * TICK_RATE / 1000) : 0;
-    return { type: "replay", view: { pull: view.pull, playing: view.playing, tick: view.tick + elapsed } };
+    if (!this.replay.clear().changed) return;
+    this.broadcastAll(this.replay.message());
   }
 
   leave(participantId: string): void {
-    if (participantId !== this.hostParticipantId) {
-      this.sendError(participantId, "Only the host can leave to the lobby");
-      return;
-    }
+    if (!this.requireHost(participantId, "leave to the lobby")) return;
     this.clearReplay();
     if (this.phase === "raid") {
       this.endRaidToWorkshop(null, participantId);
@@ -389,17 +318,14 @@ export class RelayRoom {
   }
 
   restart(participantId: string): void {
-    if (participantId !== this.hostParticipantId) {
-      this.sendError(participantId, "Only the host can restart");
-      return;
-    }
+    if (!this.requireHost(participantId, "restart")) return;
     if (this.phase === "setup") {
       this.sendError(participantId, "Open the lobby before restarting");
       return;
     }
 
     this.relay.stop();
-    this.closePullLog();
+    this.pullLog.close();
     this.loadPull(this.raidId, this.raid, "playing");
     this.openPullLog();
     this.relay.start();
@@ -410,23 +336,14 @@ export class RelayRoom {
   }
 
   disconnectClient(clientId: string): boolean {
-    const participantId = this.participants.get(clientId);
-    if (participantId === undefined) return false;
-    if (this.connections.get(participantId) !== clientId) {
-      this.participants.delete(clientId);
-      return false;
-    }
+    const participantId = this.connections.disconnect(clientId);
+    if (participantId === null) return false;
 
     this.touch();
-    this.participants.delete(clientId);
-    this.connections.delete(participantId);
     logger.info("session", "client disconnected", { session: this.id, participantId, clients: this.connections.size });
     this.broadcastSystem({ kind: "left", connected: this.connections.size });
 
-    for (const [playerId, ownerId] of this.slots) {
-      if (ownerId === participantId) this.slots.set(playerId, null);
-    }
-    this.observers.delete(participantId);
+    this.roster.releaseSeats(participantId);
     this.leavePull(participantId);
 
     const hostChanged = this.hostParticipantId === participantId && this.handOffHost();
@@ -459,10 +376,10 @@ export class RelayRoom {
   }
 
   private successorHost(): string {
-    for (const ownerId of this.pullRoster.values()) if (this.connections.has(ownerId)) return ownerId;
-    for (const observerId of this.pullObservers) if (this.connections.has(observerId)) return observerId;
+    const inPull = this.roster.pullParticipants().find(id => this.connections.has(id));
+    if (inPull !== undefined) return inPull;
     if (this.connections.has(this.hostParticipantId)) return this.hostParticipantId;
-    return this.connections.keys().next().value ?? "";
+    return this.connections.participantIds().next().value ?? "";
   }
 
   private broadcastHostChange(): void {
@@ -480,7 +397,7 @@ export class RelayRoom {
       return;
     }
 
-    const ownedSlot = this.playerForParticipant(participantId);
+    const ownedSlot = this.roster.playerFor(participantId);
     if (ownedSlot === playerId) {
       this.sendLobby(participantId);
       return;
@@ -496,14 +413,14 @@ export class RelayRoom {
       return;
     }
 
-    this.slots.set(playerId, participantId);
+    this.roster.slots.set(playerId, participantId);
     this.broadcastSystem({ kind: "slotClaimed", playerId });
     if (this.pullIsLive()) {
       this.broadcastLobby();
       return;
     }
 
-    this.pullRoster.set(playerId, participantId);
+    this.roster.pullSlots.set(playerId, participantId);
     this.applySlotControlsToWorld();
     this.broadcastLobby();
     if (this.phase === "workshop" || this.playback === "stopped") {
@@ -517,14 +434,14 @@ export class RelayRoom {
       return;
     }
 
-    this.slots.set(playerId, null);
+    this.roster.slots.set(playerId, null);
     this.leavePull(participantId);
     this.broadcastSystem({ kind: "slotReleased", playerId });
     this.broadcastLobby();
   }
 
   claimObserver(participantId: string): void {
-    if (this.playerForParticipant(participantId)) {
+    if (this.roster.playerFor(participantId)) {
       this.sendError(participantId, "Release your slot before observing");
       return;
     }
@@ -537,28 +454,25 @@ export class RelayRoom {
       return;
     }
 
-    this.observers.add(participantId);
+    this.roster.observers.add(participantId);
     if (this.pullIsLive()) {
       this.broadcastLobby();
       return;
     }
 
-    this.pullObservers.add(participantId);
+    this.roster.pullObservers.add(participantId);
     this.broadcastLobby();
     if (this.phase === "workshop") this.sendTo(participantId, this.startedMessage(null));
   }
 
   releaseObserver(participantId: string): void {
-    if (!this.observers.delete(participantId)) return;
-    this.pullObservers.delete(participantId);
+    if (!this.roster.observers.delete(participantId)) return;
+    this.roster.pullObservers.delete(participantId);
     this.broadcastLobby();
   }
 
   start(participantId: string): void {
-    if (participantId !== this.hostParticipantId) {
-      this.sendError(participantId, "Only the host can start");
-      return;
-    }
+    if (!this.requireHost(participantId, "start")) return;
     if (this.phase !== "workshop") {
       this.sendError(participantId, this.phase === "setup" ? "Open the lobby before starting" : "Session already started");
       return;
@@ -567,15 +481,15 @@ export class RelayRoom {
       this.sendError(participantId, "Select a raid before starting");
       return;
     }
-    if (![...this.slots.values()].some(ownerId => ownerId !== null) && !this.observers.has(participantId)) {
+    if (!this.roster.hasClaimedSlot() && !this.observers.has(participantId)) {
       this.sendError(participantId, "Claim a slot or observer seat before starting");
       return;
     }
 
     this.relay.stop();
-    this.closePullLog();
+    this.pullLog.close();
     this.phase = "raid";
-    this.loadPull(this.selectedRaidId, this.selectedRaid, "playing");
+    this.loadPull(this.selectedRaidId, this.settings.raid, "playing");
     this.openPullLog();
     this.broadcastLobby();
     this.broadcastStarted();
@@ -586,74 +500,55 @@ export class RelayRoom {
 
   setIntent(participantId: string, intent: Intent): void {
     if (this.playback !== "playing") return;
-    const playerId = this.rosterPlayerFor(participantId);
+    const playerId = this.roster.pullPlayerFor(participantId);
     if (!playerId) return;
-    this.latestIntents.set(playerId, mergePendingIntent(this.latestIntents.get(playerId), intent));
+    this.intents.merge(playerId, intent);
   }
 
   setBotsInvincible(participantId: string, enabled: boolean): void {
-    if (participantId !== this.hostParticipantId) {
-      this.sendError(participantId, "Only the host can change bot invincibility");
-      return;
-    }
+    if (!this.requireHost(participantId, "change bot invincibility")) return;
 
-    this.botsInvincible = enabled;
+    this.settings.botsInvincible = enabled;
     this.applyBotsInvincible();
     this.broadcastLobby();
   }
 
   setBotsInvisible(participantId: string, enabled: boolean): void {
-    if (participantId !== this.hostParticipantId) {
-      this.sendError(participantId, "Only the host can change bot invisibility");
-      return;
-    }
+    if (!this.requireHost(participantId, "change bot invisibility")) return;
 
-    this.botsInvisible = enabled;
+    this.settings.botsInvisible = enabled;
     if (this.inputLog.length === 0) this.world = { ...this.world, botsInvisible: enabled };
     this.broadcastLobby();
   }
 
   setWaymarkPreset(participantId: string, presetId: string | null): void {
-    if (participantId !== this.hostParticipantId) {
-      this.sendError(participantId, "Only the host can set the waymark preset");
-      return;
-    }
+    if (!this.requireHost(participantId, "set the waymark preset")) return;
     if (presetId !== null && !isWaymarkPresetId(presetId)) {
       this.sendError(participantId, "Unknown waymark preset");
       return;
     }
 
-    if (presetId === this.waymarkPresetId) return;
-    this.waymarkPresetId = presetId;
+    if (!this.settings.setWaymarkPreset(presetId).changed) return;
     this.refreshFrozenWorld();
     this.broadcastLobby();
   }
 
   setHintsEnabled(participantId: string, enabled: boolean): void {
-    if (participantId !== this.hostParticipantId) {
-      this.sendError(participantId, "Only the host can change hints");
-      return;
-    }
+    if (!this.requireHost(participantId, "change hints")) return;
 
-    if (enabled === this.hintsEnabled) return;
-    this.hintsEnabled = enabled;
+    if (!this.settings.setHintsEnabled(enabled).changed) return;
     this.refreshFrozenWorld();
     this.broadcastLobby();
   }
 
   setBotPattern(participantId: string, patternId: string, raid: RaidDef): void {
     if (!this.connections.has(participantId)) return;
-    if (participantId !== this.hostParticipantId) {
-      this.sendError(participantId, "Only the host can set the bot pattern");
-      return;
-    }
-    if (!botPatternOptionsFor(this.selectedRaid).some(option => option.id === patternId)) {
+    if (!this.requireHost(participantId, "set the bot pattern")) return;
+    if (!this.settings.setBotPattern(patternId, raid)) {
       this.sendError(participantId, "Unknown bot pattern");
       return;
     }
 
-    this.selectedRaid = raid;
-    this.botPatternId = patternId;
     if (this.phase === "raid") this.raid = raid;
     this.refreshFrozenWorld();
     this.broadcastLobby();
@@ -668,20 +563,16 @@ export class RelayRoom {
   }
 
   private applyRngConstraints(participantId: string, constraints: Record<string, number>): void {
-    if (participantId !== this.hostParticipantId) {
-      this.sendError(participantId, "Only the host can set RNG constraints");
-      return;
-    }
-    const validated = validateRngConstraints(this.selectedRaid, constraints);
+    if (!this.requireHost(participantId, "set RNG constraints")) return;
+    const validated = validateRngConstraints(this.settings.raid, constraints);
     if (validated === null) {
       this.sendTo(participantId, { type: "rngConstraintsResult", ok: false });
       return;
     }
-    if (sameConstraints(validated, this.rngConstraints)) {
+    if (!this.settings.setRngConstraints(validated).changed) {
       this.sendTo(participantId, { type: "rngConstraintsResult", ok: true });
       return;
     }
-    this.rngConstraints = validated;
     this.refreshFrozenWorld();
     this.sendTo(participantId, { type: "rngConstraintsResult", ok: true });
     this.broadcastLobby();
@@ -695,69 +586,40 @@ export class RelayRoom {
 
   private buildFrame(): Frame {
     const intents: Intents = {};
-    for (const playerId of this.pullRoster.keys()) {
-      const latestIntent = this.latestIntents.get(playerId) ?? idleIntent;
-      intents[playerId] = latestIntent;
-      this.latestIntents.set(playerId, { move: latestIntent.move, facing: latestIntent.facing });
-    }
-    return { intents, botsInvincible: this.botsInvincible, botsInvisible: this.botsInvisible };
+    for (const playerId of this.pullRoster.keys()) intents[playerId] = this.intents.take(playerId);
+    return { intents, botsInvincible: this.settings.botsInvincible, botsInvisible: this.settings.botsInvisible };
   }
 
   private loadPull(raidId: string, raid: RaidDef, playback: PlaybackState): void {
     this.raidId = raidId;
     this.raid = raid;
     this.playback = playback;
-    this.latestIntents.clear();
-    this.freezeRoster();
+    this.intents.clear();
+    this.roster.freezeForPull();
     this.world = this.freshWorld();
     this.resetPull();
     this.applyBotsInvincible();
   }
 
-  private freezeRoster(): void {
-    this.pullRoster.clear();
-    for (const [playerId, ownerId] of this.slots) {
-      if (ownerId) this.pullRoster.set(playerId, ownerId);
-    }
-    this.pullObservers.clear();
-    for (const observerId of this.observers) this.pullObservers.add(observerId);
-  }
-
   private leavePull(participantId: string): boolean {
-    let changed = this.pullObservers.delete(participantId);
-    for (const [playerId, ownerId] of this.pullRoster) {
-      if (ownerId !== participantId) continue;
-      this.pullRoster.delete(playerId);
-      this.latestIntents.delete(playerId);
-      changed = true;
-    }
-    if (changed) this.applySlotControlsToWorld();
-    return changed;
+    const playerId = this.roster.pullPlayerFor(participantId);
+    if (playerId) this.intents.drop(playerId);
+    const left = this.roster.leavePull(participantId);
+    if (left) this.applySlotControlsToWorld();
+    return left;
   }
 
   private pullIsLive(): boolean {
     return this.phase === "raid" && (this.playback === "playing" || this.playback === "paused");
   }
 
-  private inPull(participantId: string): boolean {
-    if (this.pullObservers.has(participantId)) return true;
-    for (const ownerId of this.pullRoster.values()) if (ownerId === participantId) return true;
-    return false;
-  }
-
   private pullIsAbandoned(): boolean {
-    for (const ownerId of this.pullRoster.values()) {
-      if (this.connections.has(ownerId)) return false;
-    }
-    for (const observerId of this.pullObservers) {
-      if (this.connections.has(observerId)) return false;
-    }
-    return true;
+    return !this.roster.pullParticipants().some(id => this.connections.has(id));
   }
 
   private endRaidToWorkshop(reason: TransitionReason | null, exclude?: string): void {
     this.relay.stop();
-    this.closePullLog();
+    this.pullLog.close();
     this.phase = "workshop";
     this.loadPull(EMPTY_RAID_ID, this.workshopRaid, "playing");
     this.relay.start();
@@ -777,16 +639,8 @@ export class RelayRoom {
   }
 
   private openPullLog(): void {
-    this.closePullLog();
-    if (this.phase !== "raid") return;
-    this.pullNumber++;
-    this.sessionLog = this.createSessionLog?.(`${this.id}-pull-${this.pullNumber}`) ?? null;
-    this.sessionLog?.header(this.raidId, this.world);
-  }
-
-  private closePullLog(): void {
-    this.sessionLog?.close();
-    this.sessionLog = null;
+    this.pullLog.close();
+    if (this.phase === "raid") this.pullLog.open(this.raidId, this.world);
   }
 
   private acceptSnapshot(participantId: string, pull: number, formatVersion: number, tick: number, world: unknown): void {
@@ -800,15 +654,12 @@ export class RelayRoom {
   }
 
   simEnded(participantId: string, pull: number, tick: number): void {
-    if (participantId !== this.hostParticipantId) {
-      this.sendError(participantId, "Only the host can end the session");
-      return;
-    }
+    if (!this.requireHost(participantId, "end the session")) return;
     if (this.playback !== "playing" || !this.isPullAuthority(participantId, pull) || tick > this.inputLog.length) return;
     this.relay.flush();
     this.playback = "done";
     this.relay.stop();
-    this.closePullLog();
+    this.pullLog.close();
     this.broadcastPlayback();
     logger.info("session", "sim ended", { session: this.id, raid: this.raidId, tick, ticks: this.inputLog.length });
   }
@@ -817,7 +668,7 @@ export class RelayRoom {
     this.relay.flush();
     this.playback = "done";
     this.relay.stop();
-    this.closePullLog();
+    this.pullLog.close();
     this.broadcastPlayback();
     if (this.phase === "workshop") {
       logger.info("session", "workshop reached its duration", { session: this.id, ticks: this.inputLog.length });
@@ -827,12 +678,12 @@ export class RelayRoom {
   }
 
   reportWorldHash(participantId: string, pull: number, tick: number, hash: number): void {
-    if (pull !== this.pullEpoch || !this.inPull(participantId) || tick > this.inputLog.length) return;
+    if (pull !== this.pullEpoch || !this.roster.inPull(participantId) || tick > this.inputLog.length) return;
     this.desync.report(participantId, tick, hash, participantId === this.hostParticipantId);
   }
 
   private isPullAuthority(participantId: string, pull: number): boolean {
-    return participantId === this.hostParticipantId && pull === this.pullEpoch && this.inPull(participantId);
+    return participantId === this.hostParticipantId && pull === this.pullEpoch && this.roster.inPull(participantId);
   }
 
   private resync(participantId: string): void {
@@ -840,7 +691,7 @@ export class RelayRoom {
       this.sendTo(participantId, this.startedMessage(null));
       return;
     }
-    const playerId = this.rosterPlayerFor(participantId);
+    const playerId = this.roster.pullPlayerFor(participantId);
     if (playerId) this.sendTo(participantId, this.startedMessage(playerId));
   }
 
@@ -851,74 +702,30 @@ export class RelayRoom {
   }
 
   private isUnusedSetup(): boolean {
-    return this.phase === "setup" && ![...this.slots.values()].some(owner => owner !== null);
+    return this.phase === "setup" && !this.roster.hasClaimedSlot();
   }
 
   dispose(): void {
     this.relay.stop();
-    this.closePullLog();
+    this.pullLog.close();
   }
 
   touch(): void {
     this.lastActivity = this.now();
   }
 
-  private playerForParticipant(participantId: string): string | null {
-    for (const [playerId, ownerId] of this.slots) {
-      if (ownerId === participantId) return playerId;
-    }
-    return null;
-  }
-
-  private rosterPlayerFor(participantId: string): string | null {
-    for (const [playerId, ownerId] of this.pullRoster) {
-      if (ownerId === participantId) return playerId;
-    }
-    return null;
-  }
-
   private freshWorld(): World {
-    let seed = makeSeed();
-    if (seed === this.lastSeed) seed = (seed + 1) >>> 0;
-    this.lastSeed = seed;
-    const world = createWorld(this.raid, seed, this.rngConstraints);
-    const waymarkPreset = this.waymarkPresetId ? WAYMARK_PRESETS.find(preset => preset.id === this.waymarkPresetId) : null;
-    return {
-      ...world,
-      botsInvisible: this.botsInvisible,
-      waymarks: waymarkPreset ? waymarkPreset.marks : world.waymarks,
-      hints: this.hintsEnabled ? world.hints : [],
-      players: world.players.map(player => ({
-        ...player,
-        control: this.pullRoster.has(player.id) ? "human" : "bot",
-      })),
-    };
+    return this.settings.buildWorld(this.raid, id => this.roster.isHumanInPull(id));
   }
 
   private applySlotControlsToWorld(): void {
     if (this.inputLog.length > 0) return;
-    this.world = {
-      ...this.world,
-      players: this.world.players.map(player => {
-        const control = this.pullRoster.has(player.id) ? "human" : "bot";
-        return {
-          ...player,
-          control,
-          cooldownsDisabled: control === player.control ? player.cooldownsDisabled : false,
-          invincible: control === "bot" ? this.botsInvincible : player.control === "bot" ? false : player.invincible,
-        };
-      }),
-    };
+    this.world = this.settings.withSlotControls(this.world, id => this.roster.isHumanInPull(id));
   }
 
   private applyBotsInvincible(): void {
     if (this.inputLog.length > 0) return;
-    this.world = {
-      ...this.world,
-      players: this.world.players.map(player => (
-        player.control === "bot" ? { ...player, invincible: this.botsInvincible } : player
-      )),
-    };
+    this.world = this.settings.withBotInvincibility(this.world);
   }
 
   private lobbyFor(participantId: string): ServerMessage {
@@ -942,17 +749,9 @@ export class RelayRoom {
       raidName: this.raid.name,
       phase: this.phase,
       playbackState: this.playback,
-      selectedRaidId: this.selectedRaidId,
       hostParticipantId: this.hostParticipantId,
       slots,
-      rngConstraints: { ...this.rngConstraints },
-      rngDecisions: describeDecisions(this.selectedRaid),
-      waymarkPresetId: this.waymarkPresetId,
-      hintsEnabled: this.hintsEnabled,
-      botPatternOptions: botPatternOptionsFor(this.selectedRaid),
-      botPatternId: this.botPatternId,
-      botsInvincible: this.botsInvincible,
-      botsInvisible: this.botsInvisible,
+      ...this.settings.lobbyFields(),
       observerCount: this.observers.size,
       maxObservers: MAX_OBSERVERS,
       observingByYou: this.pullObservers.has(participantId),
@@ -965,39 +764,41 @@ export class RelayRoom {
   }
 
   private broadcastLobby(): void {
-    for (const participantId of this.connections.keys()) this.sendLobby(participantId);
+    for (const participantId of this.connections.participantIds()) this.sendLobby(participantId);
   }
 
   private broadcastPlayback(): void {
-    this.broadcastAll({ type: "playback", state: this.playback, phase: this.phase, raidId: this.raidId, hostParticipantId: this.hostParticipantId, rngDecisions: describeDecisions(this.selectedRaid) });
+    this.broadcastAll({ type: "playback", state: this.playback, phase: this.phase, raidId: this.raidId, hostParticipantId: this.hostParticipantId, rngDecisions: describeDecisions(this.settings.raid) });
   }
 
   private broadcastStarted(exclude?: string): void {
-    for (const participantId of this.connections.keys()) {
+    for (const participantId of this.connections.participantIds()) {
       if (participantId === exclude) continue;
       if (this.pullObservers.has(participantId)) {
         this.sendTo(participantId, this.startedMessage(null));
         continue;
       }
-      const playerId = this.rosterPlayerFor(participantId);
+      const playerId = this.roster.pullPlayerFor(participantId);
       if (playerId) this.sendTo(participantId, this.startedMessage(playerId));
     }
   }
 
-  private broadcastPull(message: ServerMessage): void {
-    const clientIds: string[] = [];
-    for (const [participantId, clientId] of this.connections) {
-      if (this.inPull(participantId)) clientIds.push(clientId);
-    }
-    this.broadcast(clientIds, message);
-  }
-
   private broadcastAll(message: ServerMessage): void {
-    this.broadcast([...this.connections.values()], message);
+    this.connections.broadcast(message);
   }
 
   private broadcastSystem(event: SystemEvent): void {
     this.broadcastAll({ type: "system", at: this.now(), event });
+  }
+
+  private sendTo(participantId: string, message: ServerMessage): void {
+    this.connections.sendTo(participantId, message);
+  }
+
+  private requireHost(participantId: string, action: string): boolean {
+    if (participantId === this.hostParticipantId) return true;
+    this.sendError(participantId, `Only the host can ${action}`);
+    return false;
   }
 
   private sendError(participantId: string, message: string): void {

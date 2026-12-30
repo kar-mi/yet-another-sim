@@ -20,12 +20,6 @@ bosses:
     targetable: false
     sink: 0.5
 
-crystals:
-  - kind: single
-    element: earth
-    pos: { x: 0, z: -10 }
-    spawnAt: 17
-
 players:
   - { id: mt, role: tank,   spawn: { x: 0, z: 6 } }
   - { id: ot, role: tank,   spawn: { x: 4, z: 8 } }
@@ -484,6 +478,13 @@ sections:
   - { id: slap-happy-3, name: Slap Happy 3, t: 123 }
   - { id: black-hole-4, name: Black Hole 4, t: 134 }
   - { id: look-upon-me-2, name: Look Upon Me 2, t: 144 }
+
+entities:
+  - { id: crystal-earth, kind: crystal, element: earth, pos: { x: 0, z: -10 }, spawnAt: 17 }
+  - { id: black-hole-1, kind: blackHole, spawnAt: 37, duration: 14, radius: 1.68, orderFrom: bigkefka, combos: *blackHoleCombos }
+  - { id: black-hole-2, kind: blackHole, spawnAt: 68, duration: 17, radius: 1.68, orderFrom: bigkefka, combos: *blackHoleCombos }
+  - { id: black-hole-3, kind: blackHole, spawnAt: 102, duration: 17, radius: 1.68, orderFrom: bigkefka, combos: *blackHoleCombos }
+  - { id: black-hole-4, kind: blackHole, spawnAt: 135, duration: 15, radius: 1.68, orderFrom: bigkefka, combos: *blackHoleCombos }
 
 events:
   - type: aoe
@@ -967,18 +968,14 @@ events:
     id: black-hole-1
     time: 37
     name: Black Hole
-    blackHole:
-      combos: *blackHoleCombos
-      orderFrom: bigkefka
-    radius: 1.68
-    duration: 14
+    entity: black-hole-1
     armingTime: 2
     applyEffect: *blackHole
 
   - <<: *blackHoleLaser
     id: black-hole-1-laser-2
     time: 37
-    fromBlackHoleOrb: { hazardId: black-hole-1, order: 2 }
+    from: { entity: black-hole-1, order: 2 }
     finalizeAfter: 7
     fireOffsets: [7]
     despawnAfter: 7
@@ -986,7 +983,7 @@ events:
   - <<: *blackHoleLaser
     id: black-hole-1-laser-1
     time: 44
-    fromBlackHoleOrb: { hazardId: black-hole-1, order: 1 }
+    from: { entity: black-hole-1, order: 1 }
     finalizeAfter: 7
     fireOffsets: [7]
     despawnAfter: 7
@@ -994,7 +991,7 @@ events:
   - <<: *blackHoleLaser
     id: black-hole-1-laser-0
     time: 44
-    fromBlackHoleOrb: { hazardId: black-hole-1, order: 0 }
+    from: { entity: black-hole-1, order: 0 }
     finalizeAfter: 7
     fireOffsets: [7]
     despawnAfter: 7
@@ -1156,18 +1153,14 @@ events:
     id: black-hole-2
     time: 68
     name: Black Hole
-    blackHole:
-      combos: *blackHoleCombos
-      orderFrom: bigkefka
-    radius: 1.68
-    duration: 17
+    entity: black-hole-2
     armingTime: 2
     applyEffect: *blackHole
 
   - <<: *blackHoleLaser
     id: black-hole-2-laser-1
     time: 68
-    fromBlackHoleOrb: { hazardId: black-hole-2, order: 0 }
+    from: { entity: black-hole-2, order: 0 }
     finalizeAfter: 7
     fireOffsets: [7, 12, 17]
     despawnAfter: 17
@@ -1175,7 +1168,7 @@ events:
   - <<: *blackHoleLaser
     id: black-hole-2-laser-2
     time: 68
-    fromBlackHoleOrb: { hazardId: black-hole-2, order: 1 }
+    from: { entity: black-hole-2, order: 1 }
     finalizeAfter: 7
     fireOffsets: [7, 12, 17]
     despawnAfter: 17
@@ -1183,7 +1176,7 @@ events:
   - <<: *blackHoleLaser
     id: black-hole-2-laser-3
     time: 68
-    fromBlackHoleOrb: { hazardId: black-hole-2, order: 2 }
+    from: { entity: black-hole-2, order: 2 }
     finalizeAfter: 7
     fireOffsets: [7, 12, 17]
     despawnAfter: 17
@@ -1227,18 +1220,14 @@ events:
     id: black-hole-3
     time: 102
     name: Black Hole
-    blackHole:
-      combos: *blackHoleCombos
-      orderFrom: bigkefka
-    radius: 1.68
-    duration: 17
+    entity: black-hole-3
     armingTime: 2
     applyEffect: *blackHole
 
   - <<: *blackHoleLaser
     id: black-hole-3-laser-1
     time: 102
-    fromBlackHoleOrb: { hazardId: black-hole-3, order: 0 }
+    from: { entity: black-hole-3, order: 0 }
     finalizeAfter: 7
     fireOffsets: [7, 12, 17] #109, 114, 119
     despawnAfter: 17
@@ -1246,7 +1235,7 @@ events:
   - <<: *blackHoleLaser
     id: black-hole-3-laser-2
     time: 102
-    fromBlackHoleOrb: { hazardId: black-hole-3, order: 1 }
+    from: { entity: black-hole-3, order: 1 }
     finalizeAfter: 7
     fireOffsets: [7, 12, 17]
     despawnAfter: 17
@@ -1254,7 +1243,7 @@ events:
   - <<: *blackHoleLaser
     id: black-hole-3-laser-3
     time: 102
-    fromBlackHoleOrb: { hazardId: black-hole-3, order: 2 }
+    from: { entity: black-hole-3, order: 2 }
     finalizeAfter: 7
     fireOffsets: [7, 12, 17]
     despawnAfter: 17
@@ -1436,18 +1425,14 @@ events:
     id: black-hole-4
     time: 135
     name: Black Hole
-    blackHole:
-      combos: *blackHoleCombos
-      orderFrom: bigkefka
-    radius: 1.68
-    duration: 15
+    entity: black-hole-4
     armingTime: 2
     applyEffect: *blackHole
 
   - <<: *blackHoleLaser
     id: black-hole-4-laser-1
     time: 135
-    fromBlackHoleOrb: { hazardId: black-hole-4, order: 0 }
+    from: { entity: black-hole-4, order: 0 }
     finalizeAfter: 7
     fireOffsets: [7]
     despawnAfter: 7
@@ -1455,7 +1440,7 @@ events:
   - <<: *blackHoleLaser
     id: black-hole-4-laser-2
     time: 135
-    fromBlackHoleOrb: { hazardId: black-hole-4, order: 1 }
+    from: { entity: black-hole-4, order: 1 }
     finalizeAfter: 7
     fireOffsets: [7]
     despawnAfter: 7
@@ -1463,7 +1448,7 @@ events:
   - <<: *blackHoleLaser
     id: black-hole-4-laser-3
     time: 142
-    fromBlackHoleOrb: { hazardId: black-hole-4, order: 2 }
+    from: { entity: black-hole-4, order: 2 }
     finalizeAfter: 8
     fireOffsets: [8]
     despawnAfter: 8
