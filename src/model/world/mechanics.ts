@@ -9,6 +9,7 @@ import type { EffectBundle, EffectSpec, Knockback, Reassign } from "./effects";
 
 export type ActiveMechanic = {
   id: string;
+  sourceId?: string;
   name: string;
   labels?: string[];
   group?: string;
@@ -373,6 +374,7 @@ export type PendingGaze = {
 
 export type ActiveGaze = {
   id: string;
+  sourceId?: string;
   name: string;
   pos: Vec2;
   excludePlayerId?: string;

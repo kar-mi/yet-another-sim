@@ -209,3 +209,32 @@ test("recording entries are excluded from the world hash", async () => {
   expect(world.log.length).toBeGreaterThan(0);
   expect(worldHash(world)).toBe(worldHash({ ...world, log: [] }));
 });
+
+function withCarrier(world: World, name: string, facing?: number): World {
+  const carried = withPlayerEffect(world, "mt", effect({
+    id: "carried", name, duration: 100, behavior: { kind: "mitigation", multiplier: 1 },
+  }));
+  return facing === undefined
+    ? carried
+    : { ...carried, players: carried.players.map(p => p.id === "mt" ? { ...p, facing } : p) };
+}
+
+test("a tagged effect_burst records hits under its authored id", () => {
+  const world = runTicks(withCarrier(createWorld(raidWith([{
+    type: "effect_burst", id: "burst", t: 0, name: "Burst", telegraph: 0.5, effectName: "Marked",
+    shownShape: "circle", hiddenShape: "circle", radius: 5, damage: 10, damageType: "true", avoidable: true,
+  }], stacked)), "Marked"), noMove, 40);
+  const recorded = hits(world);
+  expect(recorded).toHaveLength(8);
+  expect(recorded.every(entry => entry.source === "burst")).toBe(true);
+});
+
+test("a tagged carrier gaze records hits under its authored id", () => {
+  const world = runTicks(withCarrier(createWorld(raidWith([{
+    type: "gaze", id: "shriek", t: 0, name: "Shriek", telegraph: 0.5, carriers: "Marked",
+    carrierCone: { angleDeg: 90, length: 20 }, damage: 10, damageType: "true", avoidable: true,
+  }], { mt: { spawn: [0, 0] }, ot: { spawn: [0, 4] } })), "Marked", 0), noMove, 40);
+  const recorded = hits(world);
+  expect(recorded.length).toBeGreaterThan(0);
+  expect(recorded.every(entry => entry.source === "shriek")).toBe(true);
+});

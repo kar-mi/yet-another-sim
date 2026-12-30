@@ -6,12 +6,7 @@ import { TargetPredictor } from "./targetPredictor";
 import { movementControl } from "@status";
 import { worldHash } from "@model/worldHash";
 import { getWorldRenderKeys, setWorldRenderKeys } from "./worldRenderKeys";
-import {
-  PERF_ENABLED,
-  recordApplyFrames,
-  recordHostSnapshot,
-  recordResyncRequest,
-} from "./perfMetrics";
+import { PERF_ENABLED, perfMonitor } from "./perfMetrics";
 import { SNAPSHOT_FORMAT_VERSION } from "@model/replay";
 import { SimulationReplica } from "./simulationReplica";
 import { RenderSnapshotBuffer } from "./renderSnapshotBuffer";
@@ -178,7 +173,7 @@ export class NetClient {
     if (!this.replica.world) return;
     const start = performance.now();
     const result = this.replica.apply(message.startTick, message.frames);
-    if (result.kind === "gap") { recordResyncRequest(); this.endSession(); return; }
+    if (result.kind === "gap") { perfMonitor.recordResyncRequest(); this.endSession(); return; }
     this.playing = true;
     for (const frame of message.frames.slice(message.frames.length - result.applied)) {
       if (this.claimedPlayerId && frame.intents[this.claimedPlayerId]?.cycleTarget) this.targetPredictor.swapApplied();
@@ -189,7 +184,7 @@ export class NetClient {
       this.maybeReportSnapshot(snapshot.world, snapshot.tick);
     }
     this.maybeReportSimEnded();
-    recordApplyFrames(message.frames.length, result.applied, performance.now() - start);
+    perfMonitor.recordApplyFrames(message.frames.length, result.applied, performance.now() - start);
   }
 
   private maybeReportSnapshot(world: World, tick: number): void {
@@ -198,7 +193,7 @@ export class NetClient {
     if (PERF_ENABLED) {
       const start = performance.now();
       const bytes = JSON.stringify(message).length;
-      recordHostSnapshot(performance.now() - start, bytes);
+      perfMonitor.recordHostSnapshot(performance.now() - start, bytes);
     }
     this.send(message);
   }

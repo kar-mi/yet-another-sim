@@ -23,7 +23,7 @@ import { BossSideOrbLayer } from "./BossSideOrbLayer";
 import { TargetRingLayer } from "./TargetRingLayer";
 import { HealthBarLayer } from "./HealthBarLayer";
 import { ARENA_IMAGE_ROOT } from "../staticBase";
-import { HudOverlay } from "../ui/HudOverlay";
+import { HudOverlay, type HudInput } from "../ui/HudOverlay";
 import { PlayerLayer } from "./PlayerLayer";
 import { TelegraphLayer } from "./TelegraphLayer";
 import { TetherLayer } from "./TetherLayer";
@@ -45,7 +45,6 @@ import { PlayerEffectRingLayer } from "./PlayerEffectRingLayer";
 import { CountdownPieLayer } from "./CountdownPieLayer";
 import { WaymarkLayer } from "./WaymarkLayer";
 import { EntityLayer } from "./EntityLayer";
-import { setControlScheme } from "../input";
 import { computeWorldRenderKeys, getWorldRenderKeys } from "../worldRenderKeys";
 import type { HudLayoutManager } from "../ui/HudLayoutManager";
 import { prewarmShaders } from "@effects/babylon";
@@ -114,12 +113,14 @@ export class BabylonRenderer implements Renderer {
   private onPanDown!: (e: PointerEvent) => void;
   private onPanUp!: (e: PointerEvent) => void;
   private onLockChange!: () => void;
+  private readonly onContextMenu = (e: Event): void => e.preventDefault();
 
   constructor(
     private canvas: HTMLCanvasElement,
-    private onSettingsChange: (settings: Settings) => void,
+    private onSettingsChange: (settings: Partial<Settings>) => void,
     private onDebugPosition: (position: { playerId: string; x: number; y: number; z: number }) => void,
     private hudLayout: HudLayoutManager,
+    private hudInput: HudInput,
   ) {}
 
   init(world: World, sessionId: string, localPlayerId: string | null = null): void {
@@ -143,7 +144,7 @@ export class BabylonRenderer implements Renderer {
     this.camera.lowerRadiusLimit = 10;
     this.camera.upperRadiusLimit = 30;
     this.camera.upperBetaLimit = Math.PI / 2 - 0.05;
-    this.canvas.addEventListener("contextmenu", e => e.preventDefault());
+    this.canvas.addEventListener("contextmenu", this.onContextMenu);
 
     this.onPanDown = (e: PointerEvent) => {
       if (e.button === 0) this.panButtons.left = true;
@@ -240,6 +241,7 @@ export class BabylonRenderer implements Renderer {
       id => this.setSpectateTarget(id),
       this.onDebugPosition,
       this.hudLayout,
+      this.hudInput,
     );
 
     prewarmShaders(this.scene);
@@ -387,7 +389,6 @@ export class BabylonRenderer implements Renderer {
     this.camera.angularSensibilityY = sens;
     const mouseInput = this.camera.inputs.attached.pointers as ArcRotateCameraPointersInput | undefined;
     if (mouseInput) mouseInput.buttons = [0, 2];
-    setControlScheme(s.controlScheme);
     this.hud.applySettings(s);
   }
 
@@ -443,6 +444,7 @@ export class BabylonRenderer implements Renderer {
   }
 
   dispose(): void {
+    this.canvas.removeEventListener("contextmenu", this.onContextMenu);
     this.canvas.removeEventListener("pointerdown", this.onPanDown);
     document.removeEventListener("pointerup", this.onPanUp);
     document.removeEventListener("pointerlockchange", this.onLockChange);

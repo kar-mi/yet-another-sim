@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ConnectionCounter, clientIpFor, createMessageRateLimiter } from "./rateLimit";
+import { ConnectionCounter, clientIpFor, MessageRateLimiter } from "./rateLimit";
 
 describe("clientIpFor", () => {
   test("uses the first X-Forwarded-For entry", () => {
@@ -49,9 +49,9 @@ describe("ConnectionCounter", () => {
   });
 });
 
-describe("createMessageRateLimiter", () => {
+describe("MessageRateLimiter", () => {
   test("allows up to the cap within a window then drops", () => {
-    const limiter = createMessageRateLimiter(3);
+    const limiter = new MessageRateLimiter(3);
     expect(limiter.allow(1000)).toBeTrue();
     expect(limiter.allow(1100)).toBeTrue();
     expect(limiter.allow(1200)).toBeTrue();
@@ -59,7 +59,7 @@ describe("createMessageRateLimiter", () => {
   });
 
   test("resets after the 1-second window elapses", () => {
-    const limiter = createMessageRateLimiter(1);
+    const limiter = new MessageRateLimiter(1);
     expect(limiter.allow(1000)).toBeTrue();
     expect(limiter.allow(1500)).toBeFalse();
     expect(limiter.allow(2000)).toBeTrue();

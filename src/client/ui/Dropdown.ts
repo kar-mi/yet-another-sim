@@ -2,31 +2,58 @@ import { el } from "./dom";
 
 export type DropdownOption = { value: string; label: string };
 
-export type Dropdown = {
-  element: HTMLElement;
-  setValue: (value: string) => void;
-  close: () => void;
-};
-
-export function createDropdown(config: {
+export interface DropdownConfig {
   ariaLabel: string;
   placeholder: string;
   options: DropdownOption[];
   onSelect: (value: string) => void;
   className?: string;
-}): Dropdown {
-  let value = "";
-  let open = false;
+}
 
-  const labelEl = el("span", { className: "yas-dropdown-label", textContent: config.placeholder });
-  const trigger = el("button", {
-    type: "button",
-    className: "yas-dropdown-trigger",
-    attrs: { "aria-haspopup": "listbox", "aria-expanded": "false", "aria-label": config.ariaLabel },
-  }, [labelEl, el("span", { className: "yas-dropdown-glyph", textContent: "▾", attrs: { "aria-hidden": "true" } })]);
+export class Dropdown {
+  readonly element: HTMLElement;
+  private readonly labelEl: HTMLElement;
+  private readonly trigger: HTMLButtonElement;
+  private readonly menu: HTMLElement;
+  private readonly optionEls: HTMLButtonElement[];
+  private isOpen = false;
 
-  const menu = el("div", { className: "yas-dropdown-menu", hidden: true, attrs: { role: "listbox" } });
-  const optionEls = config.options.map(option => {
+  constructor(private readonly config: DropdownConfig) {
+    this.labelEl = el("span", { className: "yas-dropdown-label", textContent: config.placeholder });
+    this.trigger = el("button", {
+      type: "button",
+      className: "yas-dropdown-trigger",
+      attrs: { "aria-haspopup": "listbox", "aria-expanded": "false", "aria-label": config.ariaLabel },
+    }, [this.labelEl, el("span", { className: "yas-dropdown-glyph", textContent: "▾", attrs: { "aria-hidden": "true" } })]);
+    this.optionEls = config.options.map(option => this.createOption(option));
+    this.menu = el("div", { className: "yas-dropdown-menu", hidden: true, attrs: { role: "listbox" } }, this.optionEls);
+    this.element = el("div", {
+      className: config.className ? `yas-dropdown ${config.className}` : "yas-dropdown",
+    }, [this.trigger, this.menu]);
+
+    this.trigger.addEventListener("click", () => {
+      this.setOpen(!this.isOpen);
+      if (this.isOpen) this.optionEls[0]?.focus();
+    });
+    this.setValue("");
+  }
+
+  setValue(value: string): void {
+    const selected = this.config.options.find(option => option.value === value);
+    this.labelEl.textContent = selected?.label ?? this.config.placeholder;
+    for (const [index, button] of this.optionEls.entries()) {
+      const isActive = this.config.options[index]!.value === value;
+      button.classList.toggle("is-active", isActive);
+      button.setAttribute("aria-selected", String(isActive));
+    }
+  }
+
+  dispose(): void {
+    this.setOpen(false);
+    this.element.remove();
+  }
+
+  private createOption(option: DropdownOption): HTMLButtonElement {
     const button = el("button", {
       type: "button",
       className: "yas-dropdown-option",
@@ -34,71 +61,44 @@ export function createDropdown(config: {
       attrs: { role: "option", "aria-selected": "false" },
     });
     button.addEventListener("click", () => {
-      setValue(option.value);
-      setOpen(false);
-      trigger.focus();
-      config.onSelect(option.value);
+      this.setValue(option.value);
+      this.setOpen(false);
+      this.trigger.focus();
+      this.config.onSelect(option.value);
     });
-    menu.appendChild(button);
     return button;
-  });
+  }
 
-  const element = el("div", {
-    className: config.className ? `yas-dropdown ${config.className}` : "yas-dropdown",
-  }, [trigger, menu]);
+  private setOpen(open: boolean): void {
+    if (this.isOpen === open) return;
+    this.isOpen = open;
+    this.menu.hidden = !open;
+    this.element.classList.toggle("is-open", open);
+    this.trigger.setAttribute("aria-expanded", String(open));
+    if (open) {
+      document.addEventListener("pointerdown", this.onPointerDown);
+      document.addEventListener("keydown", this.onKeyDown);
+    } else {
+      document.removeEventListener("pointerdown", this.onPointerDown);
+      document.removeEventListener("keydown", this.onKeyDown);
+    }
+  }
 
-  const onPointerDown = (event: PointerEvent) => {
-    if (!element.contains(event.target as Node)) setOpen(false);
+  private readonly onPointerDown = (event: PointerEvent): void => {
+    if (!this.element.contains(event.target as Node)) this.setOpen(false);
   };
-  const onKeyDown = (event: KeyboardEvent) => {
+
+  private readonly onKeyDown = (event: KeyboardEvent): void => {
     if (event.key === "Escape") {
-      setOpen(false);
-      trigger.focus();
+      this.setOpen(false);
+      this.trigger.focus();
       return;
     }
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     event.preventDefault();
-    const focused = optionEls.indexOf(document.activeElement as HTMLButtonElement);
+    const focused = this.optionEls.indexOf(document.activeElement as HTMLButtonElement);
     const step = event.key === "ArrowDown" ? 1 : -1;
-    const next = focused === -1 ? (step === 1 ? 0 : optionEls.length - 1) : focused + step;
-    optionEls[Math.max(0, Math.min(optionEls.length - 1, next))]?.focus();
-  };
-
-  function setOpen(next: boolean): void {
-    if (open === next) return;
-    open = next;
-    menu.hidden = !next;
-    element.classList.toggle("is-open", next);
-    trigger.setAttribute("aria-expanded", String(next));
-    if (next) {
-      document.addEventListener("pointerdown", onPointerDown);
-      document.addEventListener("keydown", onKeyDown);
-    } else {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    }
-  }
-
-  function setValue(next: string): void {
-    value = next;
-    const selected = config.options.find(option => option.value === next);
-    labelEl.textContent = selected?.label ?? config.placeholder;
-    for (const [index, button] of optionEls.entries()) {
-      const isActive = config.options[index]!.value === value;
-      button.classList.toggle("is-active", isActive);
-      button.setAttribute("aria-selected", String(isActive));
-    }
-  }
-
-  trigger.addEventListener("click", () => {
-    setOpen(!open);
-    if (open) optionEls[0]?.focus();
-  });
-  setValue("");
-
-  return {
-    element,
-    setValue,
-    close: () => setOpen(false),
+    const next = focused === -1 ? (step === 1 ? 0 : this.optionEls.length - 1) : focused + step;
+    this.optionEls[Math.max(0, Math.min(this.optionEls.length - 1, next))]?.focus();
   };
 }

@@ -1,7 +1,7 @@
 import { TICK_MS } from "@shared/constants";
 import type { Boss, Player, World } from "@model/types";
 import { length, shortestAngleDelta, sub, type Vec2 } from "@shared/math";
-import { recordBufferReset, recordInterpolation } from "./perfMetrics";
+import { perfMonitor } from "./perfMetrics";
 import { computeWorldRenderKeys, getWorldRenderKeys, setWorldRenderKeys, type WorldRenderKeys } from "./worldRenderKeys";
 
 const MIN_RENDER_DELAY_MS = 90;
@@ -54,7 +54,7 @@ export class RenderSnapshotBuffer {
     const gap = this.lastSnapshotWall ? wall - this.lastSnapshotWall : TICK_MS;
     if (this.lastSnapshotWall && gap > SNAPSHOT_GAP_RESET_MS) {
       this.reset();
-      recordBufferReset();
+      perfMonitor.recordBufferReset();
     } else if (this.lastSnapshotWall) {
       this.recentMaxGapMs = Math.max(gap, this.recentMaxGapMs * GAP_DECAY);
     }
@@ -73,7 +73,7 @@ export class RenderSnapshotBuffer {
     const delayTicks = this.targetDelayTicks();
     const renderTick = this.advanceRenderTick(now, latest - delayTicks, latest);
     const view = this.viewAt(renderTick);
-    recordInterpolation({
+    perfMonitor.recordInterpolation({
       snapshotBuffer: buf.length,
       renderDelayMs: delayTicks * TICK_MS,
       headroomMs: (latest - renderTick) * TICK_MS,

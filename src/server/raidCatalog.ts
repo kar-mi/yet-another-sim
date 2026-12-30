@@ -2,6 +2,7 @@ import { join } from "path";
 import { MAX_RAIDS, RAID_SEGMENT_REGEX, normalizeRaidName, type RaidCategory, type RaidEntry } from "@model/protocol";
 import { isDevelopment, logger } from "./logger";
 import { parseRaidFile } from "./raidFileReader";
+import { TtlCache } from "./ttlCache";
 
 const ROOT = join(import.meta.dir, "..", "..");
 export const RAIDS_DIR = join(ROOT, "raids");
@@ -88,29 +89,5 @@ async function loadRaidCategories(): Promise<RaidCategory[]> {
   return categories;
 }
 
-export function createRaidCatalogAccessor<T>(
-  load: () => Promise<T>,
-  ttlMs: number,
-  now: () => number = Date.now,
-): () => Promise<T> {
-  let cache: { at: number; data: T } | null = null;
-  let inflight: Promise<T> | null = null;
-  return function get(): Promise<T> {
-    const time = now();
-    if (cache && time - cache.at < ttlMs) return Promise.resolve(cache.data);
-    if (inflight) return inflight;
-    inflight = load()
-      .then(data => {
-        cache = { at: now(), data };
-        return data;
-      })
-      .finally(() => { inflight = null; });
-    return inflight;
-  };
-}
-
 export const raidCatalogCacheControl = isDevelopment ? "no-store" : "public, max-age=60";
-export const getRaidCategories = createRaidCatalogAccessor(
-  loadRaidCategories,
-  isDevelopment ? 0 : RAID_CATALOG_TTL_MS,
-);
+export const raidCatalog = new TtlCache(loadRaidCategories, isDevelopment ? 0 : RAID_CATALOG_TTL_MS);

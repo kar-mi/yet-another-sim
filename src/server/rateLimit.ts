@@ -28,21 +28,18 @@ export class ConnectionCounter {
   }
 }
 
-export interface RateLimiter {
-  allow(now?: number): boolean;
-}
+export class MessageRateLimiter {
+  private windowStart = 0;
+  private count = 0;
 
-export function createMessageRateLimiter(maxPerSec: number): RateLimiter {
-  let windowStart = 0;
-  let count = 0;
-  return {
-    allow(now = Date.now()): boolean {
-      if (now - windowStart >= 1000) {
-        windowStart = now;
-        count = 0;
-      }
-      count++;
-      return count <= maxPerSec;
-    },
-  };
+  constructor(private readonly maxPerSec: number) {}
+
+  allow(now = Date.now()): boolean {
+    if (now - this.windowStart >= 1000) {
+      this.windowStart = now;
+      this.count = 0;
+    }
+    this.count++;
+    return this.count <= this.maxPerSec;
+  }
 }

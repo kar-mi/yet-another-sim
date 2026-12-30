@@ -129,6 +129,7 @@ export function resolveAoe(ctx: TickContext): {
         const resolveAt = pb.t + pb.telegraph;
         active.push({
           id,
+          sourceId: pb.id,
           name: pb.name,
           shape: burstShape,
           telegraphStart: pb.t,
@@ -345,7 +346,7 @@ export function resolveAoe(ctx: TickContext): {
           ? player.hp < player.maxHp
           : pointInShape(mechanic.shape, player.pos) && inArc);
         if (hit) {
-          applyMechanicDamage(ctx, player, mechanic.damage, mechanic.damageType, mechanicSource(ctx, mechanic.id, mechanic.name));
+          applyMechanicDamage(ctx, player, mechanic.damage, mechanic.damageType, mechanicSource(ctx, mechanic.sourceId ?? mechanic.id, mechanic.name));
           log.push({ t: time, mechanic: mechanic.name, playerId: player.id, event: "hit" });
           if (player.alive) notifyMechanicHit(player, mechanic.name, statusServices(ctx));
           const effectSpecs = player.alive

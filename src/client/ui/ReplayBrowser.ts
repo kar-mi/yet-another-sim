@@ -11,13 +11,6 @@ export interface LoadedReplay {
   frames: Frame[];
 }
 
-export interface ReplayBrowser {
-  open: () => void;
-  close: () => void;
-  isOpen: () => boolean;
-  dispose: () => void;
-}
-
 export function replayMatches(replay: ReplaySummary, query: string): boolean {
   if (query === "") return true;
   return `pull ${replay.pull}`.includes(query)
@@ -25,70 +18,108 @@ export function replayMatches(replay: ReplaySummary, query: string): boolean {
     || `${Math.round(replay.ticks / 60)}s`.includes(query);
 }
 
-export function createReplayBrowser(sessionId: string, onWatch: (replay: LoadedReplay) => void): ReplayBrowser {
-  let replays: ReplaySummary[] | null = null;
-  let open = false;
-  let generation = 0;
-
-  const search = el("input", {
+export class ReplayBrowser {
+  private readonly search = el("input", {
     className: "yas-raid-search",
     type: "search",
     placeholder: "Search replays...",
     ariaLabel: "Search replays",
   });
-  const list = createElement("div", "yas-raid-raid-list");
-  const backBtn = createElement("button", "yas-menu-start", "BACK TO SIMULATOR");
-  backBtn.type = "button";
-  const modal = el("div", { id: "yas-replay-modal" }, [
-    el("div", { className: "yas-raid-modal-panel" }, [
-      el("div", { className: "yas-raid-modal-header" }, [
-        createElement("div", "yas-menu-subtitle", "SESSION RECORDINGS"),
-        search,
-      ]),
-      list,
-      el("div", { className: "yas-replay-modal-footer" }, [backBtn]),
-    ]),
-  ]);
-  modal.style.display = "none";
-  document.body.appendChild(modal);
+  private readonly list = createElement("div", "yas-raid-raid-list");
+  private readonly modal: HTMLElement;
+  private replays: ReplaySummary[] | null = null;
+  private isOpen = false;
+  private generation = 0;
 
-  const showMessage = (text: string, retry: boolean) => {
-    list.replaceChildren(createElement("div", "yas-raid-empty", text));
+  constructor(
+    private readonly sessionId: string,
+    private readonly onWatch: (replay: LoadedReplay) => void,
+  ) {
+    const backBtn = createElement("button", "yas-menu-start", "BACK TO SIMULATOR");
+    backBtn.type = "button";
+    this.modal = el("div", { id: "yas-replay-modal" }, [
+      el("div", { className: "yas-raid-modal-panel" }, [
+        el("div", { className: "yas-raid-modal-header" }, [
+          createElement("div", "yas-menu-subtitle", "SESSION RECORDINGS"),
+          this.search,
+        ]),
+        this.list,
+        el("div", { className: "yas-replay-modal-footer" }, [backBtn]),
+      ]),
+    ]);
+    this.modal.style.display = "none";
+    document.body.appendChild(this.modal);
+
+    document.addEventListener("keydown", this.onKeydown);
+    this.search.addEventListener("input", () => this.render());
+    backBtn.addEventListener("click", () => this.close());
+    this.modal.addEventListener("click", event => { if (event.target === this.modal) this.close(); });
+  }
+
+  open(): void {
+    if (this.isOpen) return;
+    this.isOpen = true;
+    this.generation += 1;
+    this.search.value = "";
+    this.modal.style.display = "flex";
+    void this.refresh();
+    this.search.focus();
+  }
+
+  dispose(): void {
+    this.generation += 1;
+    document.removeEventListener("keydown", this.onKeydown);
+    this.modal.remove();
+  }
+
+  private close(): void {
+    if (!this.isOpen) return;
+    this.isOpen = false;
+    this.generation += 1;
+    this.modal.style.display = "none";
+  }
+
+  private readonly onKeydown = (event: KeyboardEvent): void => {
+    if (event.key === "Escape") this.close();
+  };
+
+  private showMessage(text: string, retry: boolean): void {
+    this.list.replaceChildren(createElement("div", "yas-raid-empty", text));
     if (!retry) return;
     const retryBtn = createElement("button", "yas-menu-start", "RETRY");
     retryBtn.type = "button";
-    retryBtn.addEventListener("click", () => { void refresh(); });
-    list.appendChild(retryBtn);
-  };
+    retryBtn.addEventListener("click", () => { void this.refresh(); });
+    this.list.appendChild(retryBtn);
+  }
 
-  const watch = async (replay: ReplaySummary, row: HTMLButtonElement) => {
-    const token = generation;
+  private async watch(replay: ReplaySummary, row: HTMLButtonElement): Promise<void> {
+    const token = this.generation;
     row.disabled = true;
     try {
-      const loaded = await replayRepository.load(sessionId, replay.pull);
-      if (token !== generation) return;
-      close();
-      onWatch({ pull: replay.pull, raidId: loaded.raidId, world: loaded.world, frames: loaded.frames });
+      const loaded = await replayRepository.load(this.sessionId, replay.pull);
+      if (token !== this.generation) return;
+      this.close();
+      this.onWatch({ pull: replay.pull, raidId: loaded.raidId, world: loaded.world, frames: loaded.frames });
     } catch (error) {
-      if (token !== generation) return;
+      if (token !== this.generation) return;
       row.disabled = false;
-      showMessage(error instanceof ReplayRepositoryError && error.code === "unsupported_format"
+      this.showMessage(error instanceof ReplayRepositoryError && error.code === "unsupported_format"
         ? "This replay was recorded by an incompatible version"
         : "Failed to load replay", true);
     }
-  };
+  }
 
-  const render = () => {
-    if (replays === null) return;
-    if (replays.length === 0) {
-      showMessage("No recordings yet — stop a pull to save one", false);
+  private render(): void {
+    if (this.replays === null) return;
+    if (this.replays.length === 0) {
+      this.showMessage("No recordings yet — stop a pull to save one", false);
       return;
     }
-    const query = search.value.trim().toLowerCase();
-    const matches = replays.filter(replay => replayMatches(replay, query));
-    list.replaceChildren();
+    const query = this.search.value.trim().toLowerCase();
+    const matches = this.replays.filter(replay => replayMatches(replay, query));
+    this.list.replaceChildren();
     if (matches.length === 0) {
-      list.appendChild(createElement("div", "yas-raid-empty", "No replays match"));
+      this.list.appendChild(createElement("div", "yas-raid-empty", "No replays match"));
       return;
     }
     for (const replay of matches) {
@@ -101,57 +132,23 @@ export function createReplayBrowser(sessionId: string, onWatch: (replay: LoadedR
           ? `${replay.raidId} - ${Math.round(replay.ticks / 60)}s`
           : "INCOMPATIBLE REPLAY"),
       );
-      row.addEventListener("click", () => { void watch(replay, row); });
-      list.appendChild(row);
+      row.addEventListener("click", () => { void this.watch(replay, row); });
+      this.list.appendChild(row);
     }
-  };
-
-  const refresh = async () => {
-    const token = generation;
-    replays = null;
-    showMessage("Loading replays...", false);
-    try {
-      const loaded = await replayRepository.list(sessionId);
-      if (token !== generation) return;
-      replays = loaded;
-      render();
-    } catch (error) {
-      if (token !== generation) return;
-      showMessage(`Failed to load replays: ${error instanceof Error ? error.message : "Unknown error"}`, true);
-    }
-  };
-
-  function close(): void {
-    if (!open) return;
-    open = false;
-    generation += 1;
-    modal.style.display = "none";
   }
 
-  const onKeydown = (event: KeyboardEvent) => {
-    if (open && event.key === "Escape") close();
-  };
-  document.addEventListener("keydown", onKeydown);
-  search.addEventListener("input", render);
-  backBtn.addEventListener("click", close);
-  modal.addEventListener("click", event => { if (event.target === modal) close(); });
-
-  return {
-    open: () => {
-      if (open) return;
-      open = true;
-      generation += 1;
-      search.value = "";
-      modal.style.display = "flex";
-      void refresh();
-      search.focus();
-    },
-    close,
-    isOpen: () => open,
-    dispose: () => {
-      generation += 1;
-      document.removeEventListener("keydown", onKeydown);
-      modal.remove();
-    },
-  };
+  private async refresh(): Promise<void> {
+    const token = this.generation;
+    this.replays = null;
+    this.showMessage("Loading replays...", false);
+    try {
+      const loaded = await replayRepository.list(this.sessionId);
+      if (token !== this.generation) return;
+      this.replays = loaded;
+      this.render();
+    } catch (error) {
+      if (token !== this.generation) return;
+      this.showMessage(`Failed to load replays: ${error instanceof Error ? error.message : "Unknown error"}`, true);
+    }
+  }
 }

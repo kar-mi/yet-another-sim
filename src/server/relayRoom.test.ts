@@ -5,7 +5,7 @@ import { ClientMessageSchema, EMPTY_RAID_ID, MAX_OBSERVERS } from "@model/protoc
 import type { PlaybackState, ServerMessage } from "@model/protocol";
 import { SNAPSHOT_FORMAT_VERSION } from "@model/replay";
 import { WAYMARK_PRESETS } from "@model/waymarkPresets";
-import { capacitySnapshot, EMPTY_LOBBY_TIMEOUT_MS, LOBBY_TIMEOUT_MS, RelayRoom } from "./relayRoom";
+import { EMPTY_LOBBY_TIMEOUT_MS, LOBBY_TIMEOUT_MS, RelayRoom } from "./relayRoom";
 import { createEmptyRaid, loadSessionRaid, type SessionLog } from "./sessionRaid";
 import { worldHash } from "@model/worldHash";
 import { describeDecisions } from "../engine/seedSearch";
@@ -1602,14 +1602,6 @@ test("client message schema rejects out-of-range intent magnitudes", () => {
   expect(parsed.success).toBe(false);
 });
 
-test("capacity snapshot reports availability", () => {
-  expect(capacitySnapshot(3, 10)).toEqual({ sessions: 3, maxSessions: 10, availableSessions: 7 });
-});
-
-test("capacity snapshot clamps availability at zero", () => {
-  expect(capacitySnapshot(12, 10)).toEqual({ sessions: 12, maxSessions: 10, availableSessions: 0 });
-});
-
 test("client message schema accepts bot invincibility toggle", () => {
   const parsed = ClientMessageSchema.safeParse({ type: "setBotsInvincible", enabled: true });
 
@@ -1973,4 +1965,115 @@ test("the selected raid is locked mid-pull and swappable once stopped", () => {
   expect(session.raidId).toBe("alternate");
   expect(session.phase).toBe("raid");
   expect(session.world.time).toBe(0);
+});
+
+test("re-sending the current waymark preset does not rebuild the frozen world", () => {
+  const { session, sent } = makeSession();
+  session.join("c1", "c1");
+  session.claimSlot("c1", "mt");
+  session.enterWorkshop("c1");
+  session.start("c1");
+  session.stop("c1");
+  session.handle("c1", { type: "setWaymarkPreset", presetId: "standard-16" });
+  const world = session.world;
+  const epoch = session.pullEpoch;
+  const sentBefore = sent.length;
+
+  session.handle("c1", { type: "setWaymarkPreset", presetId: "standard-16" });
+
+  expect(session.world).toBe(world);
+  expect(session.pullEpoch).toBe(epoch);
+  expect(sent).toHaveLength(sentBefore);
+});
+
+test("re-sending the current hints setting does not rebuild the frozen world", () => {
+  const { session } = makeSession();
+  session.join("c1", "c1");
+  session.claimSlot("c1", "mt");
+  session.enterWorkshop("c1");
+  session.start("c1");
+  session.stop("c1");
+  session.handle("c1", { type: "setHintsEnabled", enabled: true });
+  const world = session.world;
+
+  session.handle("c1", { type: "setHintsEnabled", enabled: true });
+
+  expect(session.world).toBe(world);
+});
+
+test("pull settings changed while paused wait for the next pull", () => {
+  const logFactory = makeLogFactory();
+  const raid = applyBotPatterns(botPatternOptionsRaid(), loadBotPatterns({ players: {}, hints: [{ t: 5, text: "Stack north" }] }));
+  const { session } = makeSession({ createSessionLog: logFactory.createSessionLog });
+  session.join("c1", "c1");
+  session.setRaid("c1", "bot-pattern", raid);
+  session.claimSlot("c1", "mt");
+  session.enterWorkshop("c1");
+  session.start("c1");
+  session.step();
+  session.step();
+  session.pause("c1");
+  const world = session.world;
+  const epoch = session.pullEpoch;
+
+  session.handle("c1", { type: "setWaymarkPreset", presetId: "standard-16" });
+  session.handle("c1", { type: "setHintsEnabled", enabled: true });
+  session.setBotPattern("c1", "alt", raid);
+
+  expect(session.world).toBe(world);
+  expect(session.pullEpoch).toBe(epoch);
+  expect(session.inputLog).toHaveLength(2);
+
+  session.play("c1");
+  session.step();
+  expect(logFactory.logs).toHaveLength(1);
+  expect(logFactory.logs[0]!.frames.map(entry => (entry as { startTick: number }).startTick)).toEqual([0, 1, 2]);
+
+  session.restart("c1");
+  expect(session.world.waymarks).toEqual(WAYMARK_PRESETS.find(preset => preset.id === "standard-16")!.marks);
+  expect(session.world.hints).toEqual([{ t: 5, text: "Stack north" }]);
+});
+
+test("RNG constraints changed while paused wait for the next pull", () => {
+  const { session } = makeSession();
+  session.join("c1", "c1");
+  session.setRaid("c1", "rng", rngRaid());
+  session.claimSlot("c1", "mt");
+  session.enterWorkshop("c1");
+  session.start("c1");
+  session.step();
+  session.pause("c1");
+  const world = session.world;
+
+  session.handle("c1", { type: "setRngConstraints", constraints: { "plant-swap": 1 } });
+
+  expect(session.world).toBe(world);
+  expect(session.inputLog).toHaveLength(1);
+});
+
+test("messages from a disconnected participant are ignored", () => {
+  const { session } = makeSession();
+  session.join("c1", "c1");
+  session.join("c2", "c2");
+  session.disconnectClient("c2");
+
+  session.handle("c2", { type: "claimSlot", playerId: "mt" });
+  session.handle("c2", { type: "claimObserver" });
+
+  expect(session.slots.get("mt")).toBeNull();
+  expect(session.observers.size).toBe(0);
+});
+
+test("an unknown bot pattern is rejected without changing the selection", () => {
+  const raid = botPatternOptionsRaid();
+  const { session, sent } = makeSession();
+  session.join("c1", "c1");
+  session.setRaid("c1", "bot-pattern", raid);
+  const sentBefore = sent.length;
+
+  session.setBotPattern("c1", "nope", raid);
+
+  expect(sent.slice(sentBefore).map(entry => entry.message)).toEqual([{ type: "error", message: "Unknown bot pattern" }]);
+  session.sendLobby("c1");
+  expect(sent.at(-1)!.message).toMatchObject({ type: "lobby", botPatternId: "default" });
 });

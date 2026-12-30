@@ -1,25 +1,33 @@
 import { el } from "./dom";
 
-let overlay: HTMLElement | null = null;
-let hideTimer: ReturnType<typeof setTimeout> | null = null;
-
-function ensureOverlay(): HTMLElement {
-  if (overlay) return overlay;
-  overlay = el("div", { id: "yas-loading" }, [
+export class LoadingOverlay {
+  private readonly element = el("div", { id: "yas-loading" }, [
     el("div", { className: "yas-loading-spinner" }),
     el("div", { className: "yas-loading-label", textContent: "LOADING" }),
   ]);
-  overlay.style.display = "none";
-  document.body.appendChild(overlay);
-  return overlay;
-}
+  private hideTimer: ReturnType<typeof setTimeout> | null = null;
 
-export function showLoadingOverlay(durationMs = 600): void {
-  const node = ensureOverlay();
-  node.style.display = "flex";
-  if (hideTimer) clearTimeout(hideTimer);
-  hideTimer = setTimeout(() => {
-    node.style.display = "none";
-    hideTimer = null;
-  }, durationMs);
+  constructor() {
+    this.element.style.display = "none";
+    document.body.appendChild(this.element);
+  }
+
+  show(durationMs: number): void {
+    this.clearTimer();
+    this.element.style.display = "flex";
+    this.hideTimer = setTimeout(() => {
+      this.element.style.display = "none";
+      this.hideTimer = null;
+    }, durationMs);
+  }
+
+  dispose(): void {
+    this.clearTimer();
+    this.element.remove();
+  }
+
+  private clearTimer(): void {
+    if (this.hideTimer) clearTimeout(this.hideTimer);
+    this.hideTimer = null;
+  }
 }

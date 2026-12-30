@@ -5,6 +5,20 @@ slot state, and the authoritative input log. `RelayServerRoom` wraps it with the
 authentication, rate limiting and boundary validation, and injects the outbound `send` sink; the
 tests inject their own.
 
+`RelayRoom` coordinates these classes, each of which owns one piece of session state:
+
+| Class | Owns |
+|-------|------|
+| `SessionConnections` | Which client socket belongs to which participant; sending and broadcasting |
+| `SessionRoster` | Claimed slots and observer seats, and the roster frozen for the current pull |
+| `PullSettings` | Selected raid and host options, and building the tick-0 `World` from them |
+| `PendingIntents` | Each slot's latest input until the next frame takes it |
+| `PullLog` | The replay file of the current pull and the pull number |
+| `PullSnapshot` | The latest host snapshot, used to start or resync a client |
+| `SharedReplay` | The replay the host is showing and its playback position |
+
+Phase, playback, host and pull epoch stay on `RelayRoom`, because every command checks or changes them.
+
 This page documents the rules that file enforces. For how the relayed frames themselves work, see
 [Deterministic lockstep](./deterministic-lockstep.md); for the player-facing view of the same
 model, see [Getting started](./getting-started.md).
@@ -135,8 +149,13 @@ deliberate action, not a loss: it still ends the raid back to the workshop for e
 - `openPullLog()` records authored raids only. The workshop is an interactive arena, not simulation
   content: recording it would clutter the replay browser and burn the first pull number.
 - Options (waymarks, hints, bot pattern, RNG pins) rebuild the frozen world immediately when no pull is
-  live, and are never applied mid-pull. They are set from the setup screen, which is why they always
-  land between pulls.
+  live, and are never applied mid-pull. A paused pull is still live: the option is stored and takes
+  effect when the next pull loads. Rebuilding it would restart the recording under an open log.
+- Re-sending the current waymark preset or hints value does nothing. The host's client re-sends its
+  saved waymark preset on every `started`, and a rebuild sends `started`, so without this check the two
+  would trigger each other forever.
+- Messages from a participant who is no longer connected are ignored. Messages queue behind raid
+  loads, so one can run after its sender left and would otherwise claim a slot nobody can release.
 
 ## System messages
 

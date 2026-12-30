@@ -1,7 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "path";
-import { createSessionLog } from "./logger";
+import { LogFile, serverLogging } from "./logger";
 
 const SESSION_LOG_DIR = join(import.meta.dir, "..", "..", "logs", "sessions");
 
@@ -15,7 +16,7 @@ afterEach(() => {
 });
 
 test("session replay log batches adjacent frame writes", async () => {
-  const log = createSessionLog("logger-batch-test");
+  const log = serverLogging.createSessionLog("logger-batch-test");
   log.frame(0, [{ intents: {}, botsInvincible: false }]);
   log.frame(1, [{ intents: {}, botsInvincible: false }]);
   log.close();
@@ -34,10 +35,23 @@ test("session replay log batches adjacent frame writes", async () => {
 test("session replay log does not overwrite an existing pull file", async () => {
   await Bun.write(join(SESSION_LOG_DIR, "logger-existing-pull-pull-1.jsonl"), "existing\n");
 
-  const log = createSessionLog("logger-existing-pull-pull-1");
+  const log = serverLogging.createSessionLog("logger-existing-pull-pull-1");
   log.frame(0, [{ intents: {}, botsInvincible: false }]);
   log.close();
 
   expect(await Bun.file(join(SESSION_LOG_DIR, "logger-existing-pull-pull-1.jsonl")).text()).toBe("existing\n");
   expect(await Bun.file(join(SESSION_LOG_DIR, "logger-existing-pull-pull-2.jsonl")).exists()).toBe(true);
+});
+
+test("a log file starts empty instead of overwriting the previous run's lines in place", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "yas-log-")), "sim.log");
+  await Bun.write(path, "a much longer line left behind by the previous run\n".repeat(20));
+
+  const log = new LogFile(path);
+  log.write({ time: 0, level: "info", category: "session", msg: "started" });
+  log.flush();
+
+  const lines = (await Bun.file(path).text()).trim().split("\n");
+  expect(lines).toHaveLength(1);
+  expect(lines[0]).toContain("started");
 });

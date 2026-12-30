@@ -6,7 +6,7 @@ import { tick } from "../engine/sim";
 import { computeBotIntents } from "../engine/bots/botIntent";
 import { createWorld } from "../engine/world";
 import { createEmptyRaid } from "./sessionRaid";
-import { createSessionLog } from "./logger";
+import { serverLogging } from "./logger";
 import { listReplays, loadReplay } from "./replayReader";
 import type { Frame } from "@model/protocol";
 import type { World } from "@model/types";
@@ -58,7 +58,7 @@ test("reads saved pull summaries and frame logs", async () => {
     { intents: {}, botsInvincible: false },
   ];
   const world = createWorld(createEmptyRaid(), 123);
-  const log = createSessionLog(`${SESSION}-pull-2`);
+  const log = serverLogging.createSessionLog(`${SESSION}-pull-2`);
   pullPath(2);
   log.header("debug/test", world);
   log.frame(0, frames);
@@ -177,7 +177,7 @@ test("a superseded format lists as unsupported and refuses to load", async () =>
 
 test("a current recording carries the review payload through the round trip", async () => {
   const world = createWorld(createEmptyRaid(), 123);
-  const log = createSessionLog(`${SESSION}-pull-12`);
+  const log = serverLogging.createSessionLog(`${SESSION}-pull-12`);
   pullPath(12);
   log.header("debug/test", world);
   log.frame(0, [{ intents: {}, botsInvincible: false }]);

@@ -1,10 +1,9 @@
-import type { MechanicSection } from "@model/types";
 import type { ReplayInsights } from "@model/replay";
 import {
   buildRows, damageLabel, eventSeekTick, matchesFilter, rowLabel, sectionSeekTick, ticksToLabel,
   type ReplayFilter, type ReviewRow,
 } from "../replayReviewModel";
-import { createDropdown, type Dropdown } from "./Dropdown";
+import { Dropdown } from "./Dropdown";
 import { el } from "./dom";
 import type { HudLayoutManager } from "./HudLayoutManager";
 
@@ -17,102 +16,144 @@ export type ReplayReviewControls = {
   canSeek?: boolean;
 };
 
-export type ReplayReview = {
-  sections: HTMLElement | null;
-  setPosition: (tick: number) => void;
-  dispose: () => void;
-};
-
 const FILTERS: readonly (readonly [ReplayFilter, string])[] = [
   ["all", "ALL"],
   ["deaths", "DEATHS"],
   ["hits", "AVOIDABLE HITS"],
 ];
 
-export function createReplayReview(
-  insights: ReplayInsights,
-  controls: ReplayReviewControls,
-  hudLayout: HudLayoutManager,
-): ReplayReview {
-  const rows = buildRows(insights.events);
-  const rowsById = new Map(rows.map(row => [row.id, row]));
-  const sectionNameById = new Map(insights.sections.map(section => [section.id, section.name]));
+export class ReplayReview {
+  readonly sections: HTMLElement | null;
+  private readonly rows: ReviewRow[];
+  private readonly rowsById: Map<string, ReviewRow>;
+  private readonly sectionNameById: Map<string, string>;
+  private readonly rowElements = new Map<string, HTMLElement>();
+  private readonly filterButtons = new Map<ReplayFilter, HTMLButtonElement>();
+  private readonly list = el("div", { className: "yas-review-list", attrs: { role: "list" } });
+  private readonly panel: HTMLElement;
+  private readonly playerFilter: Dropdown;
+  private readonly sectionPicker: Dropdown | null;
+  private readonly state = { filter: "all" as ReplayFilter, playerId: "", query: "" };
+  private selectedId: string | null = null;
+  private position = 0;
+  private scrollOnNextRender = false;
 
-  const state = { filter: "all" as ReplayFilter, playerId: "", query: "" };
-  let selectedId: string | null = null;
-  let position = 0;
-  let scrollOnNextRender = false;
+  constructor(
+    private readonly insights: ReplayInsights,
+    private readonly controls: ReplayReviewControls,
+    private readonly hudLayout: HudLayoutManager,
+  ) {
+    this.rows = buildRows(insights.events);
+    this.rowsById = new Map(this.rows.map(row => [row.id, row]));
+    this.sectionNameById = new Map(insights.sections.map(section => [section.id, section.name]));
 
-  const select = (row: ReviewRow): void => {
-    selectedId = row.id;
-    scrollOnNextRender = true;
-    controls.pause();
-    controls.spectate(row.playerId);
-    controls.seek(eventSeekTick(row.tick));
-    render();
-  };
+    const search = el("input", {
+      className: "yas-review-search",
+      type: "search",
+      placeholder: "Search player, source, section...",
+      ariaLabel: "Search replay events",
+    });
+    search.addEventListener("input", () => { this.state.query = search.value.trim().toLowerCase(); this.render(); });
 
-  const search = el("input", {
-    className: "yas-review-search",
-    type: "search",
-    placeholder: "Search player, source, section...",
-    ariaLabel: "Search replay events",
-  });
-  search.addEventListener("input", () => { state.query = search.value.trim().toLowerCase(); render(); });
+    this.playerFilter = new Dropdown({
+      ariaLabel: "Filter by party member",
+      placeholder: "All party members",
+      className: "yas-review-player",
+      options: [
+        { value: "", label: "All party members" },
+        ...insights.players.map(player => ({ value: player.id, label: player.label })),
+      ],
+      onSelect: playerId => { this.state.playerId = playerId; this.render(); },
+    });
 
-  const filterRow = el("div", { className: "yas-review-filters", attrs: { role: "group", "aria-label": "Event filter" } });
-  const filterButtons = new Map<ReplayFilter, HTMLButtonElement>();
-  for (const [value, text] of FILTERS) {
-    const button = el("button", { type: "button", className: "yas-review-chip", textContent: text });
-    button.addEventListener("click", () => { state.filter = value; render(); });
-    filterButtons.set(value, button);
-    filterRow.appendChild(button);
+    const dragHandle = el("div", {
+      className: "yas-hud-drag-handle",
+      title: "Drag to move",
+      attrs: { "aria-hidden": "true" },
+    });
+    this.panel = el("div", { id: "yas-replay-review" }, [
+      dragHandle,
+      el("span", { className: "yas-session-label", textContent: "EVENTS" }),
+      search,
+      this.createFilterRow(),
+      this.playerFilter.element,
+      this.list,
+    ]);
+    document.body.appendChild(this.panel);
+    hudLayout.register("replayevents", this.panel, { dragHandle });
+
+    this.sectionPicker = controls.canSeek !== false && insights.sections.length > 0 ? this.createSectionPicker() : null;
+    this.sections = this.sectionPicker?.element ?? null;
+    this.render();
   }
 
-  const playerFilter = createDropdown({
-    ariaLabel: "Filter by party member",
-    placeholder: "All party members",
-    className: "yas-review-player",
-    options: [
-      { value: "", label: "All party members" },
-      ...insights.players.map(player => ({ value: player.id, label: player.label })),
-    ],
-    onSelect: playerId => { state.playerId = playerId; render(); },
-  });
+  setPosition(tick: number): void {
+    if (tick === this.position) return;
+    this.position = tick;
+    this.applyHighlight();
+  }
 
-  const list = el("div", { className: "yas-review-list", attrs: { role: "list" } });
-  const dragHandle = el("div", {
-    className: "yas-hud-drag-handle",
-    title: "Drag to move",
-    attrs: { "aria-hidden": "true" },
-  });
-  const panel = el("div", { id: "yas-replay-review" }, [
-    dragHandle,
-    el("span", { className: "yas-session-label", textContent: "EVENTS" }),
-    search,
-    filterRow,
-    playerFilter.element,
-    list,
-  ]);
-  document.body.appendChild(panel);
-  hudLayout.register("replayevents", panel, { dragHandle });
+  dispose(): void {
+    this.playerFilter.dispose();
+    this.sectionPicker?.dispose();
+    this.hudLayout.unregister("replayevents");
+    this.panel.remove();
+  }
 
-  const sectionPicker = controls.canSeek !== false && insights.sections.length > 0 ? createSectionPicker(insights.sections, controls) : null;
+  private createFilterRow(): HTMLElement {
+    for (const [value, text] of FILTERS) {
+      const button = el("button", { type: "button", className: "yas-review-chip", textContent: text });
+      button.addEventListener("click", () => { this.state.filter = value; this.render(); });
+      this.filterButtons.set(value, button);
+    }
+    return el("div", {
+      className: "yas-review-filters",
+      attrs: { role: "group", "aria-label": "Event filter" },
+    }, [...this.filterButtons.values()]);
+  }
 
-  const rowElements = new Map<string, HTMLElement>();
+  private createSectionPicker(): Dropdown {
+    const { sections } = this.insights;
+    const picker = new Dropdown({
+      ariaLabel: "Jump to mechanic section",
+      placeholder: "Jump to mechanic...",
+      className: "yas-review-sections",
+      options: sections.map((section, index) => ({
+        value: String(index),
+        label: `${ticksToLabel(Math.round(section.t * 60))}  ${section.name}`,
+      })),
+      onSelect: value => {
+        picker.setValue("");
+        const section = sections[Number(value)];
+        if (!section) return;
+        this.controls.pause();
+        this.controls.seek(sectionSeekTick(section, this.controls.duration()));
+      },
+    });
+    return picker;
+  }
 
-  function emptyMessage(visible: ReviewRow[]): string | null {
-    if (rows.length === 0) return "No deaths or avoidable hits in this pull.";
+  private select(row: ReviewRow): void {
+    this.selectedId = row.id;
+    this.scrollOnNextRender = true;
+    this.controls.pause();
+    this.controls.spectate(row.playerId);
+    this.controls.seek(eventSeekTick(row.tick));
+    this.render();
+  }
+
+  private emptyMessage(visible: ReviewRow[]): string | null {
+    if (this.rows.length === 0) return "No deaths or avoidable hits in this pull.";
     if (visible.length === 0) return "No events match";
     return null;
   }
 
-  function renderList(visible: ReviewRow[]): void {
-    rowElements.clear();
-    list.replaceChildren();
-    const empty = emptyMessage(visible);
+  private renderList(visible: ReviewRow[]): void {
+    this.rowElements.clear();
+    this.list.replaceChildren();
+    const empty = this.emptyMessage(visible);
     if (empty !== null) {
-      list.appendChild(el("div", { className: "yas-raid-empty", textContent: empty }));
+      this.list.appendChild(el("div", { className: "yas-raid-empty", textContent: empty }));
       return;
     }
     for (const row of visible) {
@@ -130,64 +171,27 @@ export function createReplayReview(
           el("span", { className: "yas-review-row-meta", textContent: meta }),
         ]),
       ]);
-      button.addEventListener("click", () => select(row));
-      rowElements.set(row.id, button);
-      list.appendChild(button);
+      button.addEventListener("click", () => this.select(row));
+      this.rowElements.set(row.id, button);
+      this.list.appendChild(button);
     }
   }
 
-  function applyHighlight(): void {
-    for (const [id, element] of rowElements) {
-      const row = rowsById.get(id);
-      element.classList.toggle("is-selected", id === selectedId);
-      element.classList.toggle("is-current", row !== undefined && row.tick === position);
+  private applyHighlight(): void {
+    for (const [id, element] of this.rowElements) {
+      const row = this.rowsById.get(id);
+      element.classList.toggle("is-selected", id === this.selectedId);
+      element.classList.toggle("is-current", row !== undefined && row.tick === this.position);
     }
   }
 
-  function render(): void {
-    for (const [value, button] of filterButtons) button.classList.toggle("is-active", state.filter === value);
-    renderList(rows.filter(row => matchesFilter(row, state, sectionNameById)));
-    applyHighlight();
-    if (scrollOnNextRender && selectedId !== null) {
-      rowElements.get(selectedId)?.scrollIntoView({ block: "nearest" });
-      scrollOnNextRender = false;
+  private render(): void {
+    for (const [value, button] of this.filterButtons) button.classList.toggle("is-active", this.state.filter === value);
+    this.renderList(this.rows.filter(row => matchesFilter(row, this.state, this.sectionNameById)));
+    this.applyHighlight();
+    if (this.scrollOnNextRender && this.selectedId !== null) {
+      this.rowElements.get(this.selectedId)?.scrollIntoView({ block: "nearest" });
+      this.scrollOnNextRender = false;
     }
   }
-
-  render();
-
-  return {
-    sections: sectionPicker?.element ?? null,
-    setPosition(tick: number): void {
-      if (tick === position) return;
-      position = tick;
-      applyHighlight();
-    },
-    dispose(): void {
-      playerFilter.close();
-      sectionPicker?.close();
-      hudLayout.unregister("replayevents");
-      panel.remove();
-    },
-  };
-}
-
-function createSectionPicker(sections: MechanicSection[], controls: ReplayReviewControls): Dropdown {
-  const picker = createDropdown({
-    ariaLabel: "Jump to mechanic section",
-    placeholder: "Jump to mechanic...",
-    className: "yas-review-sections",
-    options: sections.map((section, index) => ({
-      value: String(index),
-      label: `${ticksToLabel(Math.round(section.t * 60))}  ${section.name}`,
-    })),
-    onSelect: value => {
-      picker.setValue("");
-      const section = sections[Number(value)];
-      if (!section) return;
-      controls.pause();
-      controls.seek(sectionSeekTick(section, controls.duration()));
-    },
-  });
-  return picker;
 }

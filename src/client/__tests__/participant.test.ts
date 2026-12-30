@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { PARTICIPANT_ID_REGEX } from "@model/protocol";
+import { ParticipantIdentity } from "../participant";
 
-const MODULE = "../participant";
 const originalSessionStorage = globalThis.sessionStorage;
 
 function stubSessionStorage(store: Map<string, string> | null): void {
@@ -35,22 +35,23 @@ afterEach(() => {
   }
 });
 
-test("the participant id is generated once, persisted, and reused", async () => {
+test("the participant id is generated once, persisted, and reused", () => {
   const store = new Map<string, string>();
   stubSessionStorage(store);
-  const { participantId } = await import(`${MODULE}?persisted`);
+  const identity = new ParticipantIdentity();
 
-  const first = participantId();
+  const first = identity.id;
   expect(first).toMatch(PARTICIPANT_ID_REGEX);
-  expect(participantId()).toBe(first);
+  expect(identity.id).toBe(first);
   expect([...store.values()]).toEqual([first]);
+  expect(new ParticipantIdentity().id).toBe(first);
 });
 
-test("the participant id survives sessionStorage being unavailable", async () => {
+test("the participant id survives sessionStorage being unavailable", () => {
   stubSessionStorage(null);
-  const { participantId } = await import(`${MODULE}?unavailable`);
+  const identity = new ParticipantIdentity();
 
-  const first = participantId();
+  const first = identity.id;
   expect(first).toMatch(PARTICIPANT_ID_REGEX);
-  expect(participantId()).toBe(first);
+  expect(identity.id).toBe(first);
 });

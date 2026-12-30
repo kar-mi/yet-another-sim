@@ -2,27 +2,31 @@ import { PARTICIPANT_ID_REGEX } from "@model/protocol";
 
 const PARTICIPANT_KEY = "yas_participant_id";
 
-let cached: string | null = null;
+export class ParticipantIdentity {
+  private cached: string | null = null;
 
-function read(): string | null {
-  try {
-    const raw = sessionStorage.getItem(PARTICIPANT_KEY);
-    return raw !== null && PARTICIPANT_ID_REGEX.test(raw) ? raw : null;
-  } catch {
-    return null;
+  get id(): string {
+    if (this.cached) return this.cached;
+    this.cached = this.read() ?? crypto.randomUUID();
+    this.write(this.cached);
+    return this.cached;
+  }
+
+  private read(): string | null {
+    try {
+      const raw = sessionStorage.getItem(PARTICIPANT_KEY);
+      return raw !== null && PARTICIPANT_ID_REGEX.test(raw) ? raw : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private write(id: string): void {
+    try {
+      sessionStorage.setItem(PARTICIPANT_KEY, id);
+    } catch {
+    }
   }
 }
 
-function write(id: string): void {
-  try {
-    sessionStorage.setItem(PARTICIPANT_KEY, id);
-  } catch {
-  }
-}
-
-export function participantId(): string {
-  if (cached) return cached;
-  cached = read() ?? crypto.randomUUID();
-  write(cached);
-  return cached;
-}
+export const participantIdentity = new ParticipantIdentity();
