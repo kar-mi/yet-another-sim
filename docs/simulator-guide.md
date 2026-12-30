@@ -142,8 +142,8 @@ incompatible older version of the client is listed as `INCOMPATIBLE REPLAY` and 
 
 Watching a replay replaces the live simulator until you press **⏎** (back to simulator). You get:
 
-**Playback** — `PLAY`, `PAUSE` and `RESTART`, a seek bar, and a timestamp field you can type into
-directly (`mm:ss`, or just seconds).
+**Playback** — `PLAY`, `PAUSE` and `RESTART` icon buttons (hover for the name), a seek bar, and a
+timestamp field you can type into directly (`mm:ss`, or just seconds).
 
 **Jump to mechanic** — a dropdown built from the encounter's named sections, each with its
 timestamp. These are authored bookmarks like *Towers 1-2*, *Grand Cross 1* or *Black Hole 3*; they
