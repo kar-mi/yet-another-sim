@@ -1,3 +1,5 @@
+import { el } from "./ui/dom";
+
 declare const __YAS_DEBUG__: boolean | undefined;
 
 export const PERF_ENABLED = typeof __YAS_DEBUG__ !== "undefined" && __YAS_DEBUG__;
@@ -33,7 +35,7 @@ type ClientPerf = {
   hostSnapshotMaxBytes: number;
 };
 
-const perf: ClientPerf = {
+const EMPTY_PERF: ClientPerf = {
   rafMs: 0,
   rafMaxMs: 0,
   droppedFrames: 0,
@@ -64,126 +66,137 @@ const perf: ClientPerf = {
   hostSnapshotMaxBytes: 0,
 };
 
-function maxKey<T extends keyof ClientPerf>(key: T, value: number): void {
-  if (value > perf[key]) perf[key] = value as ClientPerf[T];
-}
+export class PerfMonitor {
+  private readonly perf: ClientPerf = { ...EMPTY_PERF };
 
-export function recordLoopPerf(sample: {
-  rafMs: number;
-  frameMs: number;
-  getViewMs: number;
-  syncMs: number;
-  renderMs: number;
-}): void {
-  if (!PERF_ENABLED) return;
-  perf.rafMs = sample.rafMs;
-  perf.frameMs = sample.frameMs;
-  perf.getViewMs = sample.getViewMs;
-  perf.syncMs = sample.syncMs;
-  perf.renderMs = sample.renderMs;
-  maxKey("rafMaxMs", sample.rafMs);
-  maxKey("frameMaxMs", sample.frameMs);
-  maxKey("getViewMaxMs", sample.getViewMs);
-  maxKey("syncMaxMs", sample.syncMs);
-  maxKey("renderMaxMs", sample.renderMs);
-  if (sample.rafMs > 25) perf.droppedFrames++;
-}
+  private maxKey<T extends keyof ClientPerf>(key: T, value: number): void {
+    if (value > this.perf[key]) this.perf[key] = value as ClientPerf[T];
+  }
 
-export function recordApplyFrames(batchFrames: number, appliedTicks: number, durationMs: number): void {
-  if (!PERF_ENABLED) return;
-  perf.batchFrames = batchFrames;
-  perf.appliedTicks = appliedTicks;
-  perf.applyFramesMs = durationMs;
-  maxKey("batchMaxFrames", batchFrames);
-  maxKey("appliedTicksMax", appliedTicks);
-  maxKey("applyFramesMaxMs", durationMs);
-}
+  recordLoop(sample: {
+    rafMs: number;
+    frameMs: number;
+    getViewMs: number;
+    syncMs: number;
+    renderMs: number;
+  }): void {
+    if (!PERF_ENABLED) return;
+    this.perf.rafMs = sample.rafMs;
+    this.perf.frameMs = sample.frameMs;
+    this.perf.getViewMs = sample.getViewMs;
+    this.perf.syncMs = sample.syncMs;
+    this.perf.renderMs = sample.renderMs;
+    this.maxKey("rafMaxMs", sample.rafMs);
+    this.maxKey("frameMaxMs", sample.frameMs);
+    this.maxKey("getViewMaxMs", sample.getViewMs);
+    this.maxKey("syncMaxMs", sample.syncMs);
+    this.maxKey("renderMaxMs", sample.renderMs);
+    if (sample.rafMs > 25) this.perf.droppedFrames++;
+  }
 
-export function recordInterpolation(sample: {
-  snapshotBuffer: number;
-  renderDelayMs: number;
-  headroomMs: number;
-  playbackRate: number;
-  extrapolated: boolean;
-}): void {
-  if (!PERF_ENABLED) return;
-  perf.snapshotBuffer = sample.snapshotBuffer;
-  perf.renderDelayMs = sample.renderDelayMs;
-  perf.headroomMs = sample.headroomMs;
-  perf.playbackRate = sample.playbackRate;
-  if (sample.extrapolated) perf.extrapolations++;
-}
+  recordApplyFrames(batchFrames: number, appliedTicks: number, durationMs: number): void {
+    if (!PERF_ENABLED) return;
+    this.perf.batchFrames = batchFrames;
+    this.perf.appliedTicks = appliedTicks;
+    this.perf.applyFramesMs = durationMs;
+    this.maxKey("batchMaxFrames", batchFrames);
+    this.maxKey("appliedTicksMax", appliedTicks);
+    this.maxKey("applyFramesMaxMs", durationMs);
+  }
 
-export function recordBufferReset(): void {
-  if (PERF_ENABLED) perf.bufferResets++;
-}
+  recordInterpolation(sample: {
+    snapshotBuffer: number;
+    renderDelayMs: number;
+    headroomMs: number;
+    playbackRate: number;
+    extrapolated: boolean;
+  }): void {
+    if (!PERF_ENABLED) return;
+    this.perf.snapshotBuffer = sample.snapshotBuffer;
+    this.perf.renderDelayMs = sample.renderDelayMs;
+    this.perf.headroomMs = sample.headroomMs;
+    this.perf.playbackRate = sample.playbackRate;
+    if (sample.extrapolated) this.perf.extrapolations++;
+  }
 
-export function recordResyncRequest(): void {
-  if (PERF_ENABLED) perf.resyncRequests++;
-}
+  recordBufferReset(): void {
+    if (PERF_ENABLED) this.perf.bufferResets++;
+  }
 
-export function recordHostSnapshot(durationMs: number, bytes: number): void {
-  if (!PERF_ENABLED) return;
-  perf.hostSnapshotMs = durationMs;
-  perf.hostSnapshotBytes = bytes;
-  maxKey("hostSnapshotMaxMs", durationMs);
-  maxKey("hostSnapshotMaxBytes", bytes);
-}
+  recordResyncRequest(): void {
+    if (PERF_ENABLED) this.perf.resyncRequests++;
+  }
 
-export function initPerfHud(): () => void {
-  if (!PERF_ENABLED) return () => {};
+  recordHostSnapshot(durationMs: number, bytes: number): void {
+    if (!PERF_ENABLED) return;
+    this.perf.hostSnapshotMs = durationMs;
+    this.perf.hostSnapshotBytes = bytes;
+    this.maxKey("hostSnapshotMaxMs", durationMs);
+    this.maxKey("hostSnapshotMaxBytes", bytes);
+  }
 
-  const history: string[] = [];
-  const root = document.createElement("div");
-  root.id = "yas-perf";
-  const controls = document.createElement("div");
-  controls.className = "yas-perf-controls";
-  const copy = document.createElement("button");
-  copy.type = "button";
-  copy.textContent = "COPY NOW";
-  const copyLog = document.createElement("button");
-  copyLog.type = "button";
-  copyLog.textContent = "COPY LOG";
-  const download = document.createElement("button");
-  download.type = "button";
-  download.textContent = "DOWNLOAD";
-  const el = document.createElement("pre");
-  controls.append(copy, copyLog, download);
-  root.append(controls, el);
-  document.body.appendChild(root);
-
-  let latestText = "";
-  copy.addEventListener("click", () => {
-    void navigator.clipboard?.writeText(latestText);
-  });
-  copyLog.addEventListener("click", () => {
-    void navigator.clipboard?.writeText(history.join("\n\n"));
-  });
-  download.addEventListener("click", () => {
-    const blob = new Blob([history.join("\n\n")], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `yas-perf-${new Date().toISOString().replace(/[:.]/g, "-")}.txt`;
-    link.click();
-    URL.revokeObjectURL(url);
-  });
-
-  const timer = setInterval(() => {
-    latestText = [
+  report(): string {
+    const { perf } = this;
+    return [
       `frame ${perf.frameMs.toFixed(1)}ms max ${perf.frameMaxMs.toFixed(1)} | raf ${perf.rafMs.toFixed(1)} max ${perf.rafMaxMs.toFixed(1)} drop ${perf.droppedFrames}`,
       `view ${perf.getViewMs.toFixed(2)}ms | sync ${perf.syncMs.toFixed(2)} max ${perf.syncMaxMs.toFixed(2)} | render ${perf.renderMs.toFixed(2)} max ${perf.renderMaxMs.toFixed(2)}`,
       `apply ${perf.applyFramesMs.toFixed(2)}ms max ${perf.applyFramesMaxMs.toFixed(2)} | batch ${perf.batchFrames}/${perf.batchMaxFrames} | ticks ${perf.appliedTicks}/${perf.appliedTicksMax}`,
       `interp buf ${perf.snapshotBuffer} | delay ${perf.renderDelayMs.toFixed(1)}ms | headroom ${perf.headroomMs.toFixed(1)}ms | rate ${perf.playbackRate.toFixed(3)} | extrap ${perf.extrapolations}`,
       `resync ${perf.resyncRequests} | resets ${perf.bufferResets} | host snap ${perf.hostSnapshotMs.toFixed(2)}ms max ${perf.hostSnapshotMaxMs.toFixed(2)} bytes ${perf.hostSnapshotBytes}/${perf.hostSnapshotMaxBytes}`,
     ].join("\n");
-    history.push(`${new Date().toISOString()}\n${latestText}`);
-    if (history.length > 240) history.shift();
-    el.textContent = latestText;
-  }, 250);
-
-  return () => {
-    clearInterval(timer);
-    root.remove();
-  };
+  }
 }
+
+const PERF_REFRESH_MS = 250;
+const PERF_HISTORY_MAX = 240;
+
+export class PerfHud {
+  private readonly history: string[] = [];
+  private readonly root = el("div", { id: "yas-perf" });
+  private readonly output = el("pre");
+  private readonly timer: ReturnType<typeof setInterval>;
+  private latestText = "";
+
+  constructor(private readonly monitor: PerfMonitor) {
+    this.root.append(
+      el("div", { className: "yas-perf-controls" }, [
+        this.button("COPY NOW", () => { void navigator.clipboard?.writeText(this.latestText); }),
+        this.button("COPY LOG", () => { void navigator.clipboard?.writeText(this.history.join("\n\n")); }),
+        this.button("DOWNLOAD", () => this.download()),
+      ]),
+      this.output,
+    );
+    document.body.appendChild(this.root);
+    this.timer = setInterval(() => this.refresh(), PERF_REFRESH_MS);
+  }
+
+  dispose(): void {
+    clearInterval(this.timer);
+    this.root.remove();
+  }
+
+  private button(textContent: string, onClick: () => void): HTMLButtonElement {
+    const button = el("button", { type: "button", textContent });
+    button.addEventListener("click", onClick);
+    return button;
+  }
+
+  private refresh(): void {
+    this.latestText = this.monitor.report();
+    this.history.push(`${new Date().toISOString()}\n${this.latestText}`);
+    if (this.history.length > PERF_HISTORY_MAX) this.history.shift();
+    this.output.textContent = this.latestText;
+  }
+
+  private download(): void {
+    const blob = new Blob([this.history.join("\n\n")], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `yas-perf-${new Date().toISOString().replace(/[:.]/g, "-")}.txt`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+}
+
+export const perfMonitor = new PerfMonitor();

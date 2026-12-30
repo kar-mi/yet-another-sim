@@ -3,13 +3,15 @@ import { Server, type ServerOptions } from "@colyseus/core";
 import { BunWebSockets } from "@colyseus/bun-websockets";
 import { RedisDriver } from "@colyseus/redis-driver";
 import { RedisPresence } from "@colyseus/redis-presence";
-import { RelayServerRoom, MAX_SESSIONS, relayClientsConnected, relayRoomsActive } from "./relayServerRoom";
+import { RelayServerRoom, serverCapacity } from "./relayServerRoom";
 import { capacitySnapshot } from "./relayRoom";
-import { logger } from "./logger";
+import { logger, serverLogging } from "./logger";
 import { startMetricsServer } from "./metricsServer";
-import { getRaidCategories, raidCatalogCacheControl } from "./raidCatalog";
+import { raidCatalog, raidCatalogCacheControl } from "./raidCatalog";
 import { listReplays, loadReplay, ReplayReadError } from "./replayReader";
 import { REPLAY_FORMAT_VERSION, type ReplayErrorResponse } from "@model/replay";
+
+serverLogging.start();
 
 const ROOT = join(import.meta.dir, "..", "..");
 const BUNDLE_DIR = join(ROOT, ".bundle");
@@ -92,11 +94,11 @@ const serverOptions: ServerOptions = {
     app.get("/health", (_req: any, res: any) => res.status(200).send("OK"));
     app.get("/metrics/sessions", (_req: any, res: any) => {
       res.setHeader("Cache-Control", "no-store");
-      res.json(capacitySnapshot(relayRoomsActive(), MAX_SESSIONS));
+      res.json(capacitySnapshot(serverCapacity.activeRooms, serverCapacity.maxRooms));
     });
     app.get("/api/raids", async (_req: any, res: any) => {
       res.setHeader("Cache-Control", raidCatalogCacheControl);
-      res.json(await getRaidCategories());
+      res.json(await raidCatalog.get());
     });
     app.get("/api/replays/:sessionId", async (req: any, res: any) => {
       res.setHeader("Cache-Control", "no-store");
@@ -149,9 +151,9 @@ const gameServer = new Server(serverOptions);
 gameServer.define("relay", RelayServerRoom).filterBy(["sessionId"]);
 
 startMetricsServer({
-  sessionsActive: relayRoomsActive,
-  clientsConnected: relayClientsConnected,
-  sessionsCapacity: MAX_SESSIONS,
+  sessionsActive: () => serverCapacity.activeRooms,
+  clientsConnected: () => serverCapacity.connectedClients,
+  sessionsCapacity: serverCapacity.maxRooms,
 });
 
 await gameServer.listen(PORT);

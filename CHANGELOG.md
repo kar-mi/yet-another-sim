@@ -27,6 +27,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `bun run test:parallel` (everything but the server suite across 4 workers) and
   `bun run build:analyze` (production build plus a Markdown module-graph report in `.analyze/`).
 
+### Fixed
+
+- Selecting or stopping a raid with a saved waymark preset no longer makes the host and server rebuild
+  the pull in an endless loop.
+- Changing raid options while a pull is paused no longer resets it and corrupts its replay; the change
+  applies to the next pull.
+- A player who disconnects while a raid is loading no longer leaves a claimed slot that nobody can
+  release.
+- Unknown bot pattern ids are rejected instead of being stored.
+- `avoidable: true` is now recorded for `effect_burst` and carrier `gaze` mechanics.
+- Leaving a replay shows the current raid and options instead of those from when the session was entered.
+- Zooming the minimap or switching the hotbar no longer reverts saved HUD layout, font and UI scale
+  changes.
+- Settings no longer throw when browser storage is unavailable.
+
 ## [0.6.0] - 2026-07-06
 
 ### Added

@@ -1,5 +1,5 @@
 import type { World, Player, Boss } from "@model/types";
-import { triggerAction, toggleInvincibility, toggleCooldowns, getActiveModifier } from "../input";
+import type { InputController } from "../input";
 import { SPRINT_COOLDOWN, ANTI_KB_COOLDOWN, PROVOKE_COOLDOWN } from "@shared/constants";
 import {
   ACTIONS,
@@ -101,8 +101,10 @@ interface CtrlSlotView {
   current?: ActionId;
 }
 
+export type HudInput = Pick<InputController, "triggerAction" | "toggleInvincibility" | "toggleCooldowns" | "getActiveModifier">;
+
 export class HudOverlay {
-  private readonly minimap = new Minimap(zoom => this.onSettingsChange({ ...this.currentSettings, minimapZoom: zoom }));
+  private readonly minimap = new Minimap(minimapZoom => this.changeSettings({ minimapZoom }));
   private root: HTMLDivElement;
   private statusEl: HTMLDivElement;
   private spectateEl: HTMLDivElement;
@@ -170,10 +172,11 @@ export class HudOverlay {
   constructor(
     sessionId: string,
     private readonly localPlayerId: string | null,
-    private onSettingsChange: (settings: Settings) => void,
+    private onSettingsChange: (settings: Partial<Settings>) => void,
     private onSpectate: (id: string) => void,
     private onDebugPosition: (position: { playerId: string; x: number; y: number; z: number }) => void,
     private hudLayout: HudLayoutManager,
+    private readonly input: HudInput,
   ) {
     this.root = this.buildHud();
     document.body.appendChild(this.root);
@@ -552,6 +555,11 @@ export class HudOverlay {
     }
   }
 
+  private changeSettings(next: Partial<Settings>): void {
+    this.currentSettings = { ...this.currentSettings, ...next };
+    this.onSettingsChange(next);
+  }
+
   setControllerType(type: ControllerType): void {
     this.currentControllerType = type;
     const glyphs = CONTROLLER_GLYPHS[type];
@@ -563,25 +571,21 @@ export class HudOverlay {
 
   private bindEvents(): void {
     for (const view of this.kbSkillSlots) {
-      for (const slot of view.slots) slot.addEventListener("click", () => triggerAction(view.action));
+      for (const slot of view.slots) slot.addEventListener("click", () => this.input.triggerAction(view.action));
     }
     for (const view of this.ctrlSlots.values()) {
-      view.el.addEventListener("click", () => { if (view.current) triggerAction(view.current); });
+      view.el.addEventListener("click", () => { if (view.current) this.input.triggerAction(view.current); });
     }
-    this.cooldownsBtn.addEventListener("click", () => { this.cooldownsBtn.blur(); toggleCooldowns(); });
-    this.invulnBtn.addEventListener("click", () => { this.invulnBtn.blur(); toggleInvincibility(); });
+    this.cooldownsBtn.addEventListener("click", () => { this.cooldownsBtn.blur(); this.input.toggleCooldowns(); });
+    this.invulnBtn.addEventListener("click", () => { this.invulnBtn.blur(); this.input.toggleInvincibility(); });
 
     this.hotbarGroupEl.querySelectorAll<HTMLDivElement>(".yas-slot").forEach(slot => {
       slot.addEventListener("mousedown", () => this.flashSlot(slot));
     });
 
     this.modeToggleBtn.addEventListener("click", () => {
-      const next: Settings = {
-        ...this.currentSettings,
-        hotbarMode: this.currentSettings.hotbarMode === "kbm" ? "controller" : "kbm",
-      };
-      this.onSettingsChange(next);
-      this.applySettings(next);
+      this.changeSettings({ hotbarMode: this.currentSettings.hotbarMode === "kbm" ? "controller" : "kbm" });
+      this.applySettings(this.currentSettings);
     });
     this.debugPositionBtn?.addEventListener("click", () => this.logCurrentPosition());
     this.positionFrameEl?.addEventListener("click", () => {
@@ -706,7 +710,7 @@ export class HudOverlay {
 
   private syncControllerHotbar(p: Player, isTank: boolean, time: number): void {
     const bindings = this.currentSettings.controllerBindings;
-    const active = getActiveModifier();
+    const active = this.input.getActiveModifier();
     const glyphs = CONTROLLER_GLYPHS[this.currentControllerType];
     this.ctrlSeparatorEl.textContent = active === "none" ? "—" : glyphs.modifiers[active];
     this.ctrlSeparatorEl.classList.toggle("is-active", active !== "none");

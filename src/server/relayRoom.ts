@@ -162,6 +162,7 @@ export class RelayRoom {
   }
 
   handle(participantId: string, message: Exclude<ClientMessage, { type: "join" | "setRaid" | "setBotPattern" }>): void {
+    if (!this.connections.has(participantId)) return;
     this.touch();
     switch (message.type) {
       case "claimSlot":
@@ -231,6 +232,7 @@ export class RelayRoom {
   }
 
   setRaid(participantId: string, raidId: string, raid: RaidDef): void {
+    if (!this.connections.has(participantId)) return;
     this.touch();
     if (participantId !== this.hostParticipantId) {
       this.sendError(participantId, "Only the host can change the raid");
@@ -621,6 +623,7 @@ export class RelayRoom {
       return;
     }
 
+    if (presetId === this.waymarkPresetId) return;
     this.waymarkPresetId = presetId;
     this.refreshFrozenWorld();
     this.broadcastLobby();
@@ -632,14 +635,20 @@ export class RelayRoom {
       return;
     }
 
+    if (enabled === this.hintsEnabled) return;
     this.hintsEnabled = enabled;
     this.refreshFrozenWorld();
     this.broadcastLobby();
   }
 
   setBotPattern(participantId: string, patternId: string, raid: RaidDef): void {
+    if (!this.connections.has(participantId)) return;
     if (participantId !== this.hostParticipantId) {
       this.sendError(participantId, "Only the host can set the bot pattern");
+      return;
+    }
+    if (!botPatternOptionsFor(this.selectedRaid).some(option => option.id === patternId)) {
+      this.sendError(participantId, "Unknown bot pattern");
       return;
     }
 
@@ -651,7 +660,7 @@ export class RelayRoom {
   }
 
   private refreshFrozenWorld(): void {
-    if (this.phase === "setup" || this.playback === "playing") return;
+    if (this.phase === "setup" || this.playback === "playing" || this.pullIsLive()) return;
     this.world = this.freshWorld();
     this.resetPull();
     this.applyBotsInvincible();

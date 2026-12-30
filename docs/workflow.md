@@ -164,8 +164,8 @@ after any engine change.
 
 `bun test` runs serially and stays the default. `bun run test:parallel` splits every
 suite except the server one across four worker processes and then runs the server suite serially, because
-`src/server/logger.ts` opens a `FileSink` on `logs/sim.log` at import time — several workers importing
-it would append to the same file concurrently. Both commands must cover
+its tests write real session logs into the shared `logs/sessions/` folder. (`logs/sim.log` is opened
+only by `serverLogging.start()` in `server.ts`, so tests never touch it.) Both commands must cover
 the same files: `test:parallel` lists its folders explicitly, so add any new folder containing tests
 to it in `package.json`.
 
@@ -222,7 +222,8 @@ Configuration is environment-driven (see `.env.example`):
 | `MAX_WS_MSGS_PER_SEC` | Inbound message rate cap per connection. |
 | `ALLOWED_ORIGINS` | Additional comma-separated browser origins allowed to connect. |
 | `LOG_LEVEL` | Server logging verbosity. |
-| `OTEL_*` | Optional OpenTelemetry tracing; see `.env.example`. |
+| `ENVIRONMENT` | `development` disables raid catalog caching; anything else is production. |
+| `YAS_DEBUG_CLIENT` | `1` includes the debug HUD when the client is built with `BUILD_ON_START=1`. |
 
 ### Observability
 
@@ -278,6 +279,27 @@ state *after* that event resolved. See [Authoring Raids](authoring-raids.md#repl
   case. As defense-in-depth (and so a plain `bun build` without the flag still renders), the engine
   extensions are *also* registered explicitly via `RegisterFullEngineExtensions()` at the top of
   `src/client/render/BabylonRenderer.ts`.
+- **Classes for state, functions for calculations.** Code that owns mutable state, a timer, a
+  listener, a socket, a DOM node or a mesh is a class with an explicit owner and, when it holds
+  resources, a `dispose()`. Code whose output depends only on its inputs is a plain function.
+
+  | Class-based | Function-based |
+  |-------------|----------------|
+  | `src/server`: rooms, `FrameRelay`/`RelayScheduler`, `ServerLogging`, `ServerCapacity`, rate limits, caches | `src/server`: raid file loading, replay parsing, origin checks |
+  | `src/client`: `App`, `SessionController`, `LiveView`/`ReplayView`, `NetClient`, `NetLoop`, `InputController`, `PerfMonitor` | `src/client`: view models and formatting (`replayReviewModel`, `chatModel`, `frameReadout`, `pov`), stored preferences |
+  | `src/client/ui`: every panel, modal and widget | `src/client/ui`: `dom`, `hudGeometry`, `hudPresentation`, `guidedTourModel` |
+  | `src/client/render`: `BabylonRenderer` and every `*Layer` | `src/client/render/meshes`: mesh builders and updaters |
+  | | `src/engine`: `tick`, mechanic systems, pre-roll, bot solver |
+  | | `src/status`, `src/model`, `src/shared`, `src/arena`: operations, schemas, hashing, math, geometry |
+
+  - The engine is function-based on purpose. `World` is plain JSON that is relayed, hashed and
+    replayed, and `tick()` must be a pure function of it; objects with behavior or hidden state would
+    break both. Do not convert it to classes. `FloorAoe` is the one class in the world: an immutable
+    value that serializes to plain data.
+  - Do not add mutable module-level variables. They create one hidden instance that nothing owns and
+    tests cannot isolate. Pass the instance in through the constructor instead. Two exceptions: a
+    `WeakMap` or promise that only caches derived data, and a shared default instance of a class
+    (`logger`, `perfMonitor`, `replayRepository`, `serverLogging`).
 - **Render layers own their meshes.** Each visual family is a `*Layer` class with `sync()` /
   `dispose()`; `BabylonRenderer` composes them and is the only place that creates/disposes the
   engine, scene, and camera. Always dispose what you create.

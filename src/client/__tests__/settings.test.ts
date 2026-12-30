@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { DEFAULT_HUD_LAYOUT, loadSettings } from "../settings";
+import { DEFAULT_HUD_LAYOUT, loadSettings, saveSettings } from "../settings";
 
 const originalLocalStorage = globalThis.localStorage;
 let values: Map<string, string>;
@@ -85,5 +85,17 @@ describe("render scale setting", () => {
   test("falls back to full resolution for an unsupported saved scale", () => {
     values.set("yas_settings", JSON.stringify({ renderScale: 0.1 }));
     expect(loadSettings().renderScale).toBe(1);
+  });
+});
+
+describe("saving settings", () => {
+  test("round-trips a changed value", () => {
+    saveSettings({ ...loadSettings(), uiScale: 0.9 });
+    expect(loadSettings().uiScale).toBe(0.9);
+  });
+
+  test("tolerates storage that refuses writes", () => {
+    localStorage.setItem = () => { throw new DOMException("denied", "QuotaExceededError"); };
+    expect(() => saveSettings(loadSettings())).not.toThrow();
   });
 });

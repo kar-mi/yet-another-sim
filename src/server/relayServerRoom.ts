@@ -1,9 +1,10 @@
 import { Room, type AuthContext, type Client } from "@colyseus/core";
 import { ClientMessageSchema, EMPTY_RAID_ID, ParticipantIdSchema, RaidIdSchema, SessionIdSchema, type ServerMessage } from "@model/protocol";
-import { logger, createSessionLog } from "./logger";
+import { logger, serverLogging } from "./logger";
 import { RAIDS_DIR } from "./raidCatalog";
 import { isOriginAllowed, parseAllowedOrigins } from "./origin";
-import { ConnectionCounter, clientIpFor, createMessageRateLimiter, type RateLimiter } from "./rateLimit";
+import { clientIpFor, MessageRateLimiter } from "./rateLimit";
+import { ServerCapacity } from "./serverCapacity";
 import { loadSessionRaid } from "./sessionRaid";
 import { metrics } from "./metrics";
 import { RelayRoom } from "./relayRoom";
@@ -15,31 +16,21 @@ function parsePositiveInt(name: string, raw: string | undefined, fallback: numbe
   return value;
 }
 
-export const MAX_SESSIONS = parsePositiveInt("MAX_SESSIONS", Bun.env.MAX_SESSIONS, 10);
+const MAX_SESSIONS = parsePositiveInt("MAX_SESSIONS", Bun.env.MAX_SESSIONS, 10);
 const MAX_CONNECTIONS_PER_IP = parsePositiveInt("MAX_CONNECTIONS_PER_IP", Bun.env.MAX_CONNECTIONS_PER_IP, 30);
 const MAX_WS_MSGS_PER_SEC = parsePositiveInt("MAX_WS_MSGS_PER_SEC", Bun.env.MAX_WS_MSGS_PER_SEC, 120);
 
 const ALLOWED_ORIGINS = parseAllowedOrigins(Bun.env.ALLOWED_ORIGINS);
-const ipConnections = new ConnectionCounter(MAX_CONNECTIONS_PER_IP);
-let connectedClients = 0;
-let activeRooms = 0;
+export const serverCapacity = new ServerCapacity(MAX_SESSIONS, MAX_CONNECTIONS_PER_IP);
 
 function headerValue(headers: AuthContext["headers"], name: string): string | undefined {
   return headers.get(name) ?? undefined;
 }
 
-export function relayClientsConnected(): number {
-  return connectedClients;
-}
-
-export function relayRoomsActive(): number {
-  return activeRooms;
-}
-
 interface RelayClientData {
   ip?: string;
   counted?: boolean;
-  rate?: RateLimiter;
+  rate?: Pick<MessageRateLimiter, "allow">;
   participantId?: string;
 }
 
@@ -54,17 +45,20 @@ export interface RelayServerDependencies {
   now?: () => number;
   lobbyTimeoutMs?: number;
   loadRaid?: typeof loadSessionRaid;
+  capacity?: ServerCapacity;
 }
 
 export class RelayServerRoom extends Room {
   private readonly relay: RelayRoom;
   private readonly dependencies: RelayServerDependencies;
+  private readonly capacity: ServerCapacity;
   private capacityReserved = false;
   private messageQueue = Promise.resolve();
 
   constructor(dependencies: RelayServerDependencies = {}) {
     super();
     this.dependencies = dependencies;
+    this.capacity = dependencies.capacity ?? serverCapacity;
     this.relay = new RelayRoom();
   }
 
@@ -73,8 +67,7 @@ export class RelayServerRoom extends Room {
     const raidId = typeof options.raidId === "string" && options.raidId ? options.raidId : EMPTY_RAID_ID;
     if (options.sessionId && !SessionIdSchema.safeParse(sessionId).success) throw new Error("Invalid sessionId");
     if (!RaidIdSchema.safeParse(raidId).success) throw new Error("Invalid raidId");
-    if (activeRooms >= MAX_SESSIONS) throw new Error("Server is full");
-    activeRooms++;
+    if (!this.capacity.tryReserveRoom()) throw new Error("Server is full");
     this.capacityReserved = true;
     try {
       await this.setMetadata({ sessionId } as any);
@@ -85,7 +78,7 @@ export class RelayServerRoom extends Room {
         autoTick: this.dependencies.autoTick,
         now: this.dependencies.now,
         lobbyTimeoutMs: this.dependencies.lobbyTimeoutMs,
-        createSessionLog,
+        createSessionLog: id => serverLogging.createSessionLog(id),
         send: (clientId, message) => this.clients.getById(clientId)?.send("s", message),
         broadcast: (clientIds, message) => {
           const recipients = new Set(clientIds);
@@ -112,31 +105,29 @@ export class RelayServerRoom extends Room {
     const requestUrl = "http://" + host + "/";
     if (!isOriginAllowed(origin ?? null, requestUrl, ALLOWED_ORIGINS)) return false;
     const ip = clientIpFor(headerValue(context.headers, "x-forwarded-for") ?? null, Array.isArray(context.ip) ? context.ip[0] : context.ip);
-    client.userData = { ip, rate: createMessageRateLimiter(MAX_WS_MSGS_PER_SEC), participantId: participantId.data };
+    client.userData = { ip, rate: new MessageRateLimiter(MAX_WS_MSGS_PER_SEC), participantId: participantId.data };
     return true;
   }
 
   onJoin(client: Client<{ userData: RelayClientData }>): void {
     const ip = client.userData?.ip ?? "unknown";
-    if (!ipConnections.tryAcquire(ip)) {
-      client.leave(4008, "Too many connections");
-      return;
-    }
     const participantId = client.userData?.participantId;
     if (!participantId) {
       client.leave(4009, "Missing participant id");
       return;
     }
+    if (!this.capacity.tryConnect(ip)) {
+      client.leave(4008, "Too many connections");
+      return;
+    }
     client.userData = { ...client.userData, ip, counted: true };
-    connectedClients++;
     client.send("s", { type: "joined", participantId } satisfies ServerMessage);
     this.relay.join(client.sessionId, participantId);
   }
 
   onLeave(client: Client<{ userData: RelayClientData }>): void {
     if (!client.userData?.counted) return;
-    connectedClients = Math.max(0, connectedClients - 1);
-    if (client.userData.ip) ipConnections.release(client.userData.ip);
+    this.capacity.disconnect(client.userData.ip ?? "unknown");
     this.relay.disconnectClient(client.sessionId);
   }
 
@@ -148,7 +139,7 @@ export class RelayServerRoom extends Room {
   private releaseCapacity(): void {
     if (!this.capacityReserved) return;
     this.capacityReserved = false;
-    activeRooms = Math.max(0, activeRooms - 1);
+    this.capacity.releaseRoom();
   }
 
   private handleColyseusMessage(client: Client<{ userData: RelayClientData }>, raw: unknown): void {

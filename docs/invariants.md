@@ -49,7 +49,8 @@ lockstep model itself is described in [Deterministic Lockstep](deterministic-loc
 - Avoidable hits are recorded before invincibility or mitigation, so `hpLoss` can be 0. Every
   alive-to-dead transition is recorded, tagged or not.
 - `collectAvoidableSources` keys must match the key shape of `mechanicSource`
-  (`eventId` or `eventId:slot`). Status-effect damage is classified by the effect's own
+  (`eventId` or `eventId:slot`). Mechanics spawned once per carrier (`effect_burst`, carrier `gaze`)
+  get the runtime id `eventId-playerId`, so they carry the authored id as `sourceId`. Status-effect damage is classified by the effect's own
   `avoidable` flag instead.
 
 ### Movement (`src/engine/systems/playerMovement.ts`)
@@ -207,6 +208,8 @@ segment prefix or exact label:
 - The guided tour re-measures on a timer because HUD moves and the `zoom`-based UI scale fire no
   resize event; `#yas-tour` is zoomed too, so screen pixels are divided by the scale.
 - `Dropdown` replaces native `<select>`, whose popup uses OS chrome that ignores the theme.
+- The HUD reports only the settings it changed. `HudOverlay` keeps a copy of the settings, and saving
+  that whole copy would revert layout, font and scale changes made elsewhere since.
 - Every `localStorage`/`sessionStorage` access tolerates the storage being unavailable (private
   browsing).
 
@@ -225,6 +228,10 @@ segment prefix or exact label:
 
 ## Input (`src/client/input.ts`, `src/client/actions.ts`)
 
+- Setting the control scheme also re-syncs the standard-scheme facing to the camera, so
+  `SettingsPanel.applyToRenderer()` sets it on every session start and settings change.
+- `triggerAction` (HUD clicks, controller buttons) waits for the next frame's intent; the cooldown and
+  invincibility toggles and keyboard actions notify the one-shot sink and are sent at once.
 - Controller bindings: a combo is a face or d-pad button optionally gated by one held modifier
   (LT/RT/LB/RB). Each modifier swaps the whole 8-button layer: 5 layers × 8 = 40 combos.
 - A DualSense in non-standard mode reports face buttons in physical order `[□, ✕, ○, △]`, the
@@ -236,6 +243,41 @@ segment prefix or exact label:
   camera trails the character unless the mouse drives it.
 - While input is blocked (for example during the guided tour), held pad buttons are latched so
   nothing fires on release. Tab never moves browser focus.
+
+## Temporary workarounds
+
+Stand-ins that should be replaced, with the condition that makes each one removable. Delete the row
+together with the workaround. Add new ones here instead of leaving a TODO in the source.
+
+### Encounter content
+
+| Where | Workaround | Replace when |
+|-------|------------|--------------|
+| `raids/dancing-mad-ultimate/black-hole.yaml`, `chaos-teleport-center` | Chaos is recentered by a `teleport_boss` at 119 s | Bots can solve boss position through aggro direction |
+| `raids/dancing-mad-ultimate/kefka-says.yaml` | Thunder, Blizzard and Mana Release are cast bars with no hit | Their geometry is authored |
+| `raids/dancing-mad-ultimate/forsaken.yaml`, `Ending-Store-Placeholder` (four events) | Placeholder cast name, shown to players on the cast bar | The real cast name is known |
+| `raids/forked-tower-magic/omni-elements-1.yaml` | Weapon radii and damage are estimates | Measured values are available |
+
+### Engine and rendering
+
+| Where | Workaround | Replace when |
+|-------|------------|--------------|
+| `src/client/render/HandLayer.ts` | Hands are drawn by matching the boss id `bigkefka` and event ids `slap-happy-*` | Hands become an authored visual field |
+| `limit_cut.rotation` (`raidSchemaEvents.ts`, `preRoll.ts`) | Generic mechanic with fight-specific fields `kefkaStart` / `kefkaClockwise` | A second fight needs it; rename them generically |
+| `rotateTowerWaves` (`preRoll.ts`) | Assumes 8 waves and ids ending in `-left` / `-right` | A raid needs another tower layout |
+| `tetherState` (`genericSolver.ts`) | Finds a tether by comparing its position with the hazard's | Tethers carry `{ hazardId, order }` |
+| `fallingCylinder` (tower visual) | Legacy alias for `fallingObject: "cylinder"` | `raids/debug/tower-test.yaml` and the authoring example use `fallingObject` |
+
+### Libraries and platform
+
+| Where | Workaround | Replace when |
+|-------|------------|--------------|
+| `RegisterFullEngineExtensions()` / `RegisterAnimatable()` (`BabylonRenderer.ts`) and `ignoreDCEAnnotations` (build script, `server.ts`) | Keeps Babylon registrations that Bun would strip | Bun keeps those side effects by itself |
+| Wrapped `onTouch` (`BabylonRenderer.ts`) | Drops the first pointer-locked move, which jumps the camera | Babylon or the browser no longer reports the jump |
+| Guided tour timer (`GuidedTour.ts`) | Re-measures the highlighted element every 250 ms | HUD moves and UI scale changes emit an event |
+| `setMetadata({ sessionId } as any)` (`relayServerRoom.ts`) | Room metadata is untyped | The room declares its metadata type |
+| `RedisPresence … as unknown as` and `any` requests (`server.ts`) | Library types do not line up or are not declared | Colyseus types match, or Express types are added |
+| `clientIpFor` (`rateLimit.ts`) | Trusts the first `X-Forwarded-For` entry, which a client can forge unless the proxy overwrites it | The server is reachable other than through the proxy |
 
 ## Docs site (`docs-site/`)
 

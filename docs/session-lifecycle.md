@@ -135,8 +135,13 @@ deliberate action, not a loss: it still ends the raid back to the workshop for e
 - `openPullLog()` records authored raids only. The workshop is an interactive arena, not simulation
   content: recording it would clutter the replay browser and burn the first pull number.
 - Options (waymarks, hints, bot pattern, RNG pins) rebuild the frozen world immediately when no pull is
-  live, and are never applied mid-pull. They are set from the setup screen, which is why they always
-  land between pulls.
+  live, and are never applied mid-pull. A paused pull is still live: the option is stored and takes
+  effect when the next pull loads. Rebuilding it would restart the recording under an open log.
+- Re-sending the current waymark preset or hints value does nothing. The host's client re-sends its
+  saved waymark preset on every `started`, and a rebuild sends `started`, so without this check the two
+  would trigger each other forever.
+- Messages from a participant who is no longer connected are ignored. Messages queue behind raid
+  loads, so one can run after its sender left and would otherwise claim a slot nobody can release.
 
 ## System messages
 

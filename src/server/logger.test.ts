@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { existsSync, rmSync } from "node:fs";
 import { join } from "path";
-import { createSessionLog } from "./logger";
+import { serverLogging } from "./logger";
 
 const SESSION_LOG_DIR = join(import.meta.dir, "..", "..", "logs", "sessions");
 
@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 test("session replay log batches adjacent frame writes", async () => {
-  const log = createSessionLog("logger-batch-test");
+  const log = serverLogging.createSessionLog("logger-batch-test");
   log.frame(0, [{ intents: {}, botsInvincible: false }]);
   log.frame(1, [{ intents: {}, botsInvincible: false }]);
   log.close();
@@ -34,7 +34,7 @@ test("session replay log batches adjacent frame writes", async () => {
 test("session replay log does not overwrite an existing pull file", async () => {
   await Bun.write(join(SESSION_LOG_DIR, "logger-existing-pull-pull-1.jsonl"), "existing\n");
 
-  const log = createSessionLog("logger-existing-pull-pull-1");
+  const log = serverLogging.createSessionLog("logger-existing-pull-pull-1");
   log.frame(0, [{ intents: {}, botsInvincible: false }]);
   log.close();
 

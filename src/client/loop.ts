@@ -1,8 +1,8 @@
 import type { Renderer } from "./render/Renderer";
-import { getIntent, getRightStick, getKeyboardCameraPan, setOneShotSink } from "./input";
+import type { InputController } from "./input";
 import type { NetClient } from "./net";
 import type { Intent } from "@model/types";
-import { recordLoopPerf } from "./perfMetrics";
+import { perfMonitor } from "./perfMetrics";
 import { TICK_MS } from "@shared/constants";
 
 function hasOneShotIntent(intent: Intent): boolean {
@@ -23,61 +23,88 @@ function sameContinuousIntent(a: Intent, b: Intent): boolean {
     && a.facing === b.facing;
 }
 
-export function startNetLoop(renderer: Renderer, net: NetClient, options?: { readOnly?: boolean }): () => void {
-  let lastTime = performance.now();
-  let lastSentIntent: Intent | null = null;
-  let lastSentAt = -Infinity;
-  let pendingJump = false;
-  let pendingSprint = false;
-  let rafId = 0;
-  const resetIntentCache = () => { lastSentIntent = null; };
-  const disposeJoined = net.on("joined", resetIntentCache);
-  const disposeLobby = net.on("lobby", resetIntentCache);
-  const disposeStarted = net.on("started", resetIntentCache);
-  const disposePlayback = net.on("playback", message => {
-    resetIntentCache();
-    renderer.setPlaybackState(message.state);
-  });
+export class NetLoop {
+  private lastTime = 0;
+  private lastSentIntent: Intent | null = null;
+  private lastSentAt = -Infinity;
+  private pendingJump = false;
+  private pendingSprint = false;
+  private rafId = 0;
+  private subscriptions: (() => void)[] = [];
 
-  function sendIntent(intent: Intent): void {
-    if (options?.readOnly) return;
+  constructor(
+    private readonly renderer: Renderer,
+    private readonly net: NetClient,
+    private readonly input: InputController,
+    private readonly readOnly = false,
+  ) {}
+
+  start(): void {
+    this.lastTime = performance.now();
+    this.subscriptions = [
+      this.net.on("joined", this.resetIntentCache),
+      this.net.on("lobby", this.resetIntentCache),
+      this.net.on("started", this.resetIntentCache),
+      this.net.on("playback", message => {
+        this.resetIntentCache();
+        this.renderer.setPlaybackState(message.state);
+      }),
+    ];
+    this.input.setOneShotSink(this.readOnly ? null : this.sendIntentNow);
+    this.rafId = requestAnimationFrame(this.frame);
+  }
+
+  dispose(): void {
+    this.input.setOneShotSink(null);
+    cancelAnimationFrame(this.rafId);
+    for (const unsubscribe of this.subscriptions) unsubscribe();
+    this.subscriptions = [];
+  }
+
+  private readonly resetIntentCache = (): void => {
+    this.lastSentIntent = null;
+  };
+
+  private readonly sendIntentNow = (): void => {
+    const intent = this.input.getIntent(this.renderer.getCameraYaw(), 0, this.renderer.getPanButtons());
+    this.sendIntent(intent);
+    if (intent.jump) this.pendingJump = true;
+    if (intent.sprint) this.pendingSprint = true;
+  };
+
+  private sendIntent(intent: Intent): void {
+    if (this.readOnly) return;
     const now = performance.now();
     const oneShot = hasOneShotIntent(intent);
-    if (!oneShot && lastSentIntent && sameContinuousIntent(intent, lastSentIntent)) return;
-    if (!oneShot && now - lastSentAt < TICK_MS) return;
-    if (net.send({ type: "intent", intent })) {
-      lastSentIntent = intent;
-      lastSentAt = now;
+    if (!oneShot && this.lastSentIntent && sameContinuousIntent(intent, this.lastSentIntent)) return;
+    if (!oneShot && now - this.lastSentAt < TICK_MS) return;
+    if (this.net.send({ type: "intent", intent })) {
+      this.lastSentIntent = intent;
+      this.lastSentAt = now;
     }
   }
 
-  const sendIntentNow = () => {
-    const intent = getIntent(renderer.getCameraYaw(), 0, renderer.getPanButtons());
-    sendIntent(intent);
-    if (intent.jump) pendingJump = true;
-    if (intent.sprint) pendingSprint = true;
-  };
-
-  function frame(now: number): void {
+  private readonly frame = (now: number): void => {
+    const { renderer, input } = this;
     const frameStart = performance.now();
-    const elapsed = Math.min((now - lastTime) / 1000, 0.1);
-    const rafMs = now - lastTime;
-    lastTime = now;
+    const elapsed = Math.min((now - this.lastTime) / 1000, 0.1);
+    const rafMs = now - this.lastTime;
+    this.lastTime = now;
 
-    const intent = getIntent(renderer.getCameraYaw(), elapsed, renderer.getPanButtons());
-    sendIntent(intent);
-    renderer.rotateCameraYaw(getKeyboardCameraPan());
+    const intent = input.getIntent(renderer.getCameraYaw(), elapsed, renderer.getPanButtons());
+    this.sendIntent(intent);
+    renderer.rotateCameraYaw(input.getKeyboardCameraPan());
 
-    const predictIntent = pendingJump || pendingSprint
-      ? { ...intent, jump: intent.jump || pendingJump, sprint: intent.sprint || pendingSprint }
+    const predictIntent = this.pendingJump || this.pendingSprint
+      ? { ...intent, jump: intent.jump || this.pendingJump, sprint: intent.sprint || this.pendingSprint }
       : intent;
-    pendingJump = false;
-    pendingSprint = false;
+    this.pendingJump = false;
+    this.pendingSprint = false;
 
-    const rs = getRightStick();
+    const rs = input.getRightStick();
     renderer.applyControllerPan(rs.x, rs.y, elapsed);
     const getViewStart = performance.now();
-    const view = net.getRenderView(now, { intent: predictIntent, dt: elapsed });
+    const view = this.net.getRenderView(now, { intent: predictIntent, dt: elapsed });
     const getViewMs = performance.now() - getViewStart;
     let syncMs = 0;
     if (view) {
@@ -88,24 +115,13 @@ export function startNetLoop(renderer: Renderer, net: NetClient, options?: { rea
     const renderStart = performance.now();
     renderer.render();
     const renderMs = performance.now() - renderStart;
-    recordLoopPerf({
+    perfMonitor.recordLoop({
       rafMs,
       frameMs: performance.now() - frameStart,
       getViewMs,
       syncMs,
       renderMs,
     });
-    rafId = requestAnimationFrame(frame);
-  }
-
-  setOneShotSink(options?.readOnly ? null : sendIntentNow);
-  rafId = requestAnimationFrame(frame);
-  return () => {
-    setOneShotSink(null);
-    cancelAnimationFrame(rafId);
-    disposeJoined();
-    disposeLobby();
-    disposeStarted();
-    disposePlayback();
+    this.rafId = requestAnimationFrame(this.frame);
   };
 }

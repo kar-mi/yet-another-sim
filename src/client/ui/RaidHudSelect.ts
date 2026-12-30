@@ -1,12 +1,12 @@
-import { EMPTY_RAID_ID, type BotPatternOption, type DecisionDescription, type PlaybackState, type SessionPhase } from "@model/protocol";
+import { EMPTY_RAID_ID, type BotPatternOption, type DecisionDescription, type PlaybackState, type RaidCategory, type SessionPhase } from "@model/protocol";
 import { RAID_CHANGE_START_DELAY_MS } from "@shared/constants";
 import type { NetClient } from "../net";
 import { el } from "./dom";
-import { loadRaidCategories } from "./MainMenu";
-import { createRaidPicker } from "./RaidPicker";
-import { showLoadingOverlay } from "./LoadingOverlay";
+import type { LobbyMessage } from "./MainMenu";
+import { RaidPicker } from "./RaidPicker";
+import { LoadingOverlay } from "./LoadingOverlay";
 import type { HudLayoutManager } from "./HudLayoutManager";
-import { armRngConstraints, armWaymark, createOptionsModal } from "./OptionsModal";
+import { armRngConstraints, armWaymark, OptionsModal } from "./OptionsModal";
 import { loadRngConstraints } from "../rngPrefs";
 import { loadWaymarkPreset } from "../waymarkPrefs";
 import type { ReplayReview } from "./ReplayReview";
@@ -39,148 +39,170 @@ function parseLabel(label: string): number | null {
   return Math.round((mins * 60 + secs) * 60);
 }
 
-export async function createRaidHudSelect(
-  net: NetClient,
-  hudLayout: HudLayoutManager,
-  session: RaidHudSession,
-  replay?: { duration: () => number; currentTick: () => number; play: () => void; pause: () => void; restart: () => void; seek: (tick: number) => void; readOnly?: boolean },
-  replayReview?: ReplayReview,
-): Promise<() => void> {
-  let isHost = session.isHost;
-  let phase = session.phase;
-  let lastState = session.playbackState;
-  let activeRaidId = session.raidId;
-  let selectedRaidId = session.selectedRaidId;
+export interface ReplayPlayback {
+  duration: () => number;
+  currentTick: () => number;
+  play: () => void;
+  pause: () => void;
+  restart: () => void;
+  seek: (tick: number) => void;
+  readOnly?: boolean;
+}
 
-  const wrapper = el("div", { id: "yas-raid-select" });
-  const label = el("span", { className: "yas-session-label", textContent: "RAID" });
+export interface RaidHudReplay {
+  playback: ReplayPlayback;
+  review: ReplayReview;
+}
 
-  const picker = replay ? null : createRaidPicker({
-    categories: await loadRaidCategories().catch(() => []),
-    initialRaidId: selectedRaidId,
-    enabled: isHost,
-    onSelect: raidId => net.send({ type: "setRaid", raidId }),
+const REPLAY_REFRESH_MS = 100;
+
+class ReplaySeekBar {
+  readonly element: HTMLElement;
+  private readonly dragHandle = el("div", {
+    className: "yas-hud-drag-handle",
+    title: "Drag to move",
+    attrs: { "aria-hidden": "true" },
   });
-  const optionsModal = replay ? null : createOptionsModal(net, {
-    raidId: selectedRaidId,
-    currentSeed: session.worldSeed ?? null,
-    rngConstraints: session.rngConstraints ?? {},
-    rngDecisions: session.rngDecisions ?? [],
-    waymarkPresetId: session.waymarkPresetId ?? null,
-    hintsEnabled: session.hintsEnabled ?? false,
-    botPatternOptions: session.botPatternOptions ?? [],
-    botPatternId: session.botPatternId ?? null,
-    botsInvincible: session.botsInvincible ?? false,
-    botsInvisible: session.botsInvisible ?? false,
-    isHost,
-  });
+  private readonly seek: HTMLInputElement;
+  private readonly timeInput: HTMLInputElement;
+  private readonly durationLabel: HTMLElement;
+  private readonly timer: ReturnType<typeof setInterval>;
+  private draggingSeek = false;
+  private editingTime = false;
 
-  const controls = el("div", { className: "yas-playback-controls" });
-  const canControl = () => replay ? !replay.readOnly : isHost;
-  const makePlaybackBtn = (labelText: string, onClick: () => void) => {
-    const btn = el("button", { type: "button", textContent: labelText, disabled: !canControl() });
-    btn.addEventListener("click", () => {
-      btn.blur();
-      onClick();
+  constructor(
+    private readonly replay: RaidHudReplay,
+    controls: HTMLElement,
+    private readonly hudLayout: HudLayoutManager,
+  ) {
+    const { playback, review } = replay;
+    this.seek = el("input", {
+      className: "yas-replay-seek",
+      type: "range",
+      min: "0",
+      max: String(playback.duration()),
+      value: "0",
+      step: "1",
+      ariaLabel: "Replay seek",
+      disabled: !!playback.readOnly,
     });
-    return btn;
-  };
-  const playBtn = makePlaybackBtn("PLAY", () => {
-    if (replay) replay.play();
-    else if (phase === "workshop" && selectedRaidId !== EMPTY_RAID_ID) net.send({ type: "start" });
-    else net.send({ type: "play" });
-  });
-  const pauseBtn = makePlaybackBtn("PAUSE", () => replay ? replay.pause() : net.send({ type: "pause" }));
-  const stopBtn = makePlaybackBtn("STOP", () => net.send({ type: "stop" }));
-  const restartBtn = makePlaybackBtn("RESTART", () => replay ? replay.restart() : net.send({ type: "restart" }));
-  const optionsBtn = replay ? null : makePlaybackBtn("RAID SETUP", () => {
-    if (phase === "raid" && lastState !== "stopped") net.send({ type: "stop" });
-    optionsModal?.open();
-  });
-  if (optionsBtn) optionsBtn.className = "yas-raid-setup-btn";
-  if (replay) {
-    controls.append(playBtn, pauseBtn, restartBtn);
-  } else {
-    controls.append(playBtn, pauseBtn, stopBtn, restartBtn);
+    this.seek.addEventListener("input", () => {
+      this.draggingSeek = true;
+      playback.seek(Number(this.seek.value));
+    });
+    this.seek.addEventListener("change", () => { this.draggingSeek = false; });
+
+    this.timeInput = el("input", {
+      className: "yas-replay-time",
+      type: "text",
+      value: "00:00",
+      ariaLabel: "Replay timestamp",
+      disabled: !!playback.readOnly,
+    });
+    this.timeInput.addEventListener("focus", () => { this.editingTime = true; });
+    this.timeInput.addEventListener("blur", () => { this.editingTime = false; });
+    this.timeInput.addEventListener("change", () => {
+      const tick = parseLabel(this.timeInput.value);
+      if (tick !== null) playback.seek(Math.min(playback.duration(), Math.max(0, tick)));
+      this.timeInput.value = ticksToLabel(playback.currentTick());
+    });
+    this.durationLabel = el("span", {
+      className: "yas-replay-duration",
+      textContent: `/ ${ticksToLabel(playback.duration())}`,
+    });
+
+    this.element = el("div", { id: "yas-replay-seekbar" }, [
+      this.dragHandle,
+      el("span", { className: "yas-session-label", textContent: "PLAYBACK" }),
+      controls,
+      this.seek,
+      el("div", { className: "yas-replay-time-row" }, [this.timeInput, this.durationLabel]),
+    ]);
+    if (review.sections) this.element.appendChild(review.sections);
+    document.body.appendChild(this.element);
+    hudLayout.register("replayseek", this.element, { dragHandle: this.dragHandle });
+    this.timer = setInterval(() => this.refresh(), REPLAY_REFRESH_MS);
   }
 
-  let draggingSeek = false;
-  const seek = replay ? el("input", {
-    className: "yas-replay-seek",
-    type: "range",
-    min: "0",
-    max: String(replay.duration()),
-    value: "0",
-    step: "1",
-    ariaLabel: "Replay seek",
-    disabled: !!replay.readOnly,
-  }) : null;
-  seek?.addEventListener("input", () => {
-    draggingSeek = true;
-    replay?.seek(Number(seek.value));
-  });
-  seek?.addEventListener("change", () => { draggingSeek = false; });
+  dispose(): void {
+    clearInterval(this.timer);
+    this.hudLayout.unregister("replayseek");
+    this.element.remove();
+  }
 
-  let editingTime = false;
-  const timeInput = replay ? el("input", {
-    className: "yas-replay-time",
-    type: "text",
-    value: "00:00",
-    ariaLabel: "Replay timestamp",
-    disabled: !!replay.readOnly,
-  }) : null;
-  const durationLabel = replay ? el("span", {
-    className: "yas-replay-duration",
-    textContent: `/ ${ticksToLabel(replay.duration())}`,
-  }) : null;
-  timeInput?.addEventListener("focus", () => { editingTime = true; });
-  timeInput?.addEventListener("blur", () => { editingTime = false; });
-  timeInput?.addEventListener("change", () => {
-    const t = parseLabel(timeInput.value);
-    if (replay && t !== null) replay.seek(Math.min(replay.duration(), Math.max(0, t)));
-    if (replay) timeInput.value = ticksToLabel(replay.currentTick());
-  });
+  private refresh(): void {
+    const { playback, review } = this.replay;
+    const tick = playback.currentTick();
+    this.seek.max = String(playback.duration());
+    if (!this.draggingSeek) this.seek.value = String(tick);
+    if (!this.editingTime) this.timeInput.value = ticksToLabel(tick);
+    this.durationLabel.textContent = `/ ${ticksToLabel(playback.duration())}`;
+    review.setPosition(tick);
+  }
+}
 
-  const seekTimer = replay && seek ? setInterval(() => {
-    seek.max = String(replay.duration());
-    if (!draggingSeek) seek.value = String(replay.currentTick());
-    if (timeInput && !editingTime) timeInput.value = ticksToLabel(replay.currentTick());
-    if (durationLabel) durationLabel.textContent = `/ ${ticksToLabel(replay.duration())}`;
-    replayReview?.setPosition(replay.currentTick());
-  }, 100) : null;
+class LiveRaidControls {
+  private readonly picker: RaidPicker;
+  private readonly options: OptionsModal;
+  private readonly loading = new LoadingOverlay();
+  private readonly element: HTMLElement;
 
-  const syncPlayback = (state: PlaybackState) => {
-    lastState = state;
-    const startsRaid = !replay && phase === "workshop" && selectedRaidId !== EMPTY_RAID_ID;
-    playBtn.textContent = startsRaid || (!replay && state === "stopped") ? "START" : "PLAY";
-    playBtn.disabled = !canControl() || (!startsRaid && (state === "playing" || state === "done"));
-    pauseBtn.disabled = !canControl() || state !== "playing";
-    stopBtn.disabled = !canControl() || state === "stopped";
-    restartBtn.disabled = !canControl();
-    picker?.setEnabled(isHost && !(phase === "raid" && state === "playing"));
-    if (optionsBtn) optionsBtn.disabled = !isHost;
-    optionsModal?.update({ isHost });
-  };
+  constructor(
+    private readonly net: NetClient,
+    private readonly hudLayout: HudLayoutManager,
+    categories: RaidCategory[],
+    session: RaidHudSession,
+    controls: HTMLElement,
+    private readonly setupBtn: HTMLButtonElement,
+  ) {
+    this.picker = new RaidPicker({
+      categories,
+      initialRaidId: session.selectedRaidId,
+      enabled: session.isHost,
+      onSelect: raidId => net.send({ type: "setRaid", raidId }),
+    });
+    this.options = new OptionsModal(net, {
+      raidId: session.selectedRaidId,
+      currentSeed: session.worldSeed ?? null,
+      rngConstraints: session.rngConstraints ?? {},
+      rngDecisions: session.rngDecisions ?? [],
+      waymarkPresetId: session.waymarkPresetId ?? null,
+      hintsEnabled: session.hintsEnabled ?? false,
+      botPatternOptions: session.botPatternOptions ?? [],
+      botPatternId: session.botPatternId ?? null,
+      botsInvincible: session.botsInvincible ?? false,
+      botsInvisible: session.botsInvisible ?? false,
+      isHost: session.isHost,
+    });
+    document.querySelector(".yas-resource-cluster")?.appendChild(setupBtn);
+    this.element = el("div", { id: "yas-raid-select" }, [
+      el("span", { className: "yas-session-label", textContent: "RAID" }),
+      el("div", { className: "yas-raid-select-row" }, [this.picker.button]),
+      controls,
+    ]);
+    document.body.appendChild(this.element);
+    hudLayout.register("raidselector", this.element);
+  }
 
-  const onRaidId = (raidId: string) => {
-    if (raidId === activeRaidId) return;
-    activeRaidId = raidId;
-    showLoadingOverlay(RAID_CHANGE_START_DELAY_MS);
-  };
-  const disposePlayback = net.on("playback", message => {
-    isHost = replay ? false : net.participantId === message.hostParticipantId;
-    phase = message.phase;
-    onRaidId(message.raidId);
-    optionsModal?.update({ rngDecisions: message.rngDecisions });
-    syncPlayback(message.state);
-  });
-  const disposeLobby = net.on("lobby", message => {
-    isHost = replay ? false : net.participantId === message.hostParticipantId;
-    phase = message.phase;
-    selectedRaidId = message.selectedRaidId;
-    onRaidId(message.raidId);
-    picker?.setRaidId(message.selectedRaidId);
-    optionsModal?.update({
+  openOptions(): void {
+    this.options.open();
+  }
+
+  showRaidChange(): void {
+    this.loading.show(RAID_CHANGE_START_DELAY_MS);
+  }
+
+  setDecisions(rngDecisions: DecisionDescription[]): void {
+    this.options.update({ rngDecisions });
+  }
+
+  setSeed(currentSeed: number): void {
+    this.options.update({ currentSeed });
+  }
+
+  syncLobby(message: LobbyMessage, isHost: boolean): void {
+    this.picker.setRaidId(message.selectedRaidId);
+    this.options.update({
       raidId: message.selectedRaidId,
       rngConstraints: message.rngConstraints,
       rngDecisions: message.rngDecisions,
@@ -192,64 +214,153 @@ export async function createRaidHudSelect(
       botsInvisible: message.botsInvisible,
       isHost,
     });
-    if (isHost && JSON.stringify(message.rngConstraints) !== JSON.stringify(loadRngConstraints(message.selectedRaidId))) {
-      armRngConstraints(net, message.selectedRaidId);
+    if (!isHost) return;
+    if (JSON.stringify(message.rngConstraints) !== JSON.stringify(loadRngConstraints(message.selectedRaidId))) {
+      armRngConstraints(this.net, message.selectedRaidId);
     }
-    if (isHost && message.waymarkPresetId === null && loadWaymarkPreset(message.selectedRaidId) !== null) {
-      armWaymark(net, message.selectedRaidId);
+    if (message.waymarkPresetId === null && loadWaymarkPreset(message.selectedRaidId) !== null) {
+      armWaymark(this.net, message.selectedRaidId);
     }
-    syncPlayback(message.playbackState);
-  });
-  const disposeStarted = net.on("started", message => {
-    optionsModal?.update({ currentSeed: message.world.seed });
-    if (isHost) armWaymark(net, selectedRaidId);
-  });
-  syncPlayback(session.playbackState);
-
-  if (!replay && picker) {
-    const selectRow = el("div", { className: "yas-raid-select-row" }, [picker.button]);
-    if (optionsBtn) document.querySelector(".yas-resource-cluster")?.appendChild(optionsBtn);
-    wrapper.append(label, selectRow, controls);
-    document.body.appendChild(wrapper);
-    hudLayout.register("raidselector", wrapper);
   }
 
-  let seekWrapper: HTMLElement | null = null;
-  if (seek && timeInput && durationLabel) {
-    const timeRow = el("div", { className: "yas-replay-time-row" });
-    timeRow.append(timeInput, durationLabel);
-    const dragHandle = el("div", {
-      className: "yas-hud-drag-handle",
-      title: "Drag to move",
-      attrs: { "aria-hidden": "true" },
+  syncHost(isHost: boolean, canChangeRaid: boolean): void {
+    this.picker.setEnabled(canChangeRaid);
+    this.setupBtn.disabled = !isHost;
+    this.options.update({ isHost });
+  }
+
+  dispose(): void {
+    this.picker.dispose();
+    this.options.dispose();
+    this.loading.dispose();
+    this.setupBtn.remove();
+    this.hudLayout.unregister("raidselector");
+    this.element.remove();
+  }
+}
+
+export class RaidHudSelect {
+  private readonly playBtn: HTMLButtonElement;
+  private readonly pauseBtn: HTMLButtonElement;
+  private readonly stopBtn: HTMLButtonElement;
+  private readonly restartBtn: HTMLButtonElement;
+  private readonly live: LiveRaidControls | null;
+  private readonly seekBar: ReplaySeekBar | null;
+  private readonly playback: ReplayPlayback | null;
+  private readonly subscriptions: (() => void)[];
+  private isHost: boolean;
+  private phase: SessionPhase;
+  private lastState: PlaybackState;
+  private activeRaidId: string;
+  private selectedRaidId: string;
+
+  constructor(
+    private readonly net: NetClient,
+    hudLayout: HudLayoutManager,
+    session: RaidHudSession,
+    categories: RaidCategory[],
+    replay: RaidHudReplay | null = null,
+  ) {
+    this.isHost = session.isHost;
+    this.phase = session.phase;
+    this.lastState = session.playbackState;
+    this.activeRaidId = session.raidId;
+    this.selectedRaidId = session.selectedRaidId;
+    this.playback = replay?.playback ?? null;
+
+    this.playBtn = this.createButton("PLAY", () => this.play());
+    this.pauseBtn = this.createButton("PAUSE", () => this.playback ? this.playback.pause() : net.send({ type: "pause" }));
+    this.stopBtn = this.createButton("STOP", () => net.send({ type: "stop" }));
+    this.restartBtn = this.createButton("RESTART", () => this.playback ? this.playback.restart() : net.send({ type: "restart" }));
+    const controls = el("div", { className: "yas-playback-controls" }, replay
+      ? [this.playBtn, this.pauseBtn, this.restartBtn]
+      : [this.playBtn, this.pauseBtn, this.stopBtn, this.restartBtn]);
+
+    if (replay) {
+      this.live = null;
+      this.seekBar = new ReplaySeekBar(replay, controls, hudLayout);
+    } else {
+      const setupBtn = this.createButton("RAID SETUP", () => this.openSetup());
+      setupBtn.className = "yas-raid-setup-btn";
+      this.live = new LiveRaidControls(net, hudLayout, categories, session, controls, setupBtn);
+      this.seekBar = null;
+    }
+
+    this.subscriptions = [
+      net.on("playback", message => {
+        this.setHost(message.hostParticipantId);
+        this.phase = message.phase;
+        this.setActiveRaid(message.raidId);
+        this.live?.setDecisions(message.rngDecisions);
+        this.syncPlayback(message.state);
+      }),
+      net.on("lobby", message => {
+        this.setHost(message.hostParticipantId);
+        this.phase = message.phase;
+        this.selectedRaidId = message.selectedRaidId;
+        this.setActiveRaid(message.raidId);
+        this.live?.syncLobby(message, this.isHost);
+        this.syncPlayback(message.playbackState);
+      }),
+      net.on("started", message => {
+        this.live?.setSeed(message.world.seed);
+        if (this.isHost) armWaymark(net, this.selectedRaidId);
+      }),
+    ];
+    this.syncPlayback(session.playbackState);
+  }
+
+  dispose(): void {
+    for (const unsubscribe of this.subscriptions) unsubscribe();
+    this.live?.dispose();
+    this.seekBar?.dispose();
+  }
+
+  private get canControl(): boolean {
+    return this.playback ? !this.playback.readOnly : this.isHost;
+  }
+
+  private get startsRaid(): boolean {
+    return !this.playback && this.phase === "workshop" && this.selectedRaidId !== EMPTY_RAID_ID;
+  }
+
+  private createButton(textContent: string, onClick: () => void): HTMLButtonElement {
+    const button = el("button", { type: "button", textContent, disabled: !this.canControl });
+    button.addEventListener("click", () => {
+      button.blur();
+      onClick();
     });
-    seekWrapper = el("div", { id: "yas-replay-seekbar" }, [
-      dragHandle,
-      el("span", { className: "yas-session-label", textContent: "PLAYBACK" }),
-      controls,
-      seek,
-    ]);
-    seekWrapper.appendChild(timeRow);
-    if (replayReview?.sections) seekWrapper.appendChild(replayReview.sections);
-    document.body.appendChild(seekWrapper);
-    hudLayout.register("replayseek", seekWrapper, { dragHandle });
+    return button;
   }
 
-  return () => {
-    disposePlayback();
-    disposeLobby();
-    disposeStarted();
-    picker?.dispose();
-    optionsModal?.dispose();
-    optionsBtn?.remove();
-    if (seekTimer) clearInterval(seekTimer);
-    if (!replay) {
-      hudLayout.unregister("raidselector");
-      wrapper.remove();
-    }
-    if (seekWrapper) {
-      hudLayout.unregister("replayseek");
-      seekWrapper.remove();
-    }
-  };
+  private play(): void {
+    if (this.playback) this.playback.play();
+    else this.net.send({ type: this.startsRaid ? "start" : "play" });
+  }
+
+  private openSetup(): void {
+    if (this.phase === "raid" && this.lastState !== "stopped") this.net.send({ type: "stop" });
+    this.live?.openOptions();
+  }
+
+  private setHost(hostParticipantId: string): void {
+    this.isHost = !this.playback && this.net.participantId === hostParticipantId;
+  }
+
+  private setActiveRaid(raidId: string): void {
+    if (raidId === this.activeRaidId) return;
+    this.activeRaidId = raidId;
+    this.live?.showRaidChange();
+  }
+
+  private syncPlayback(state: PlaybackState): void {
+    this.lastState = state;
+    const { startsRaid, canControl } = this;
+    this.playBtn.textContent = startsRaid || (!this.playback && state === "stopped") ? "START" : "PLAY";
+    this.playBtn.disabled = !canControl || (!startsRaid && (state === "playing" || state === "done"));
+    this.pauseBtn.disabled = !canControl || state !== "playing";
+    this.stopBtn.disabled = !canControl || state === "stopped";
+    this.restartBtn.disabled = !canControl;
+    this.live?.syncHost(this.isHost, this.isHost && !(this.phase === "raid" && state === "playing"));
+  }
 }

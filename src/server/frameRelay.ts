@@ -7,29 +7,45 @@ const MAX_CATCHUP_SECONDS = 0.25;
 const POLL_MS = 5;
 const PULL_GRACE_SECONDS = 30;
 
-let maxFrameBroadcastBatch = 0;
+export class RelayScheduler {
+  private readonly relays = new Set<FrameRelay>();
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private maxBroadcastBatch = 0;
 
-const activeRelays = new Set<FrameRelay>();
-let sharedTickHandle: ReturnType<typeof setInterval> | null = null;
+  add(relay: FrameRelay): void {
+    this.relays.add(relay);
+    this.timer ??= setInterval(() => this.runDueTicks(), POLL_MS);
+  }
 
-function ensureSharedScheduler(): void {
-  if (sharedTickHandle) return;
-  sharedTickHandle = setInterval(() => {
-    for (const relay of [...activeRelays]) {
-      if (activeRelays.has(relay)) relay.runDueTicks();
+  remove(relay: FrameRelay): void {
+    this.relays.delete(relay);
+    if (this.relays.size > 0 || !this.timer) return;
+    clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  recordBroadcast(batchSize: number): void {
+    metrics.framesBroadcast.inc(batchSize);
+    metrics.frameBroadcastBatchLast.set(batchSize);
+    if (batchSize > this.maxBroadcastBatch) {
+      this.maxBroadcastBatch = batchSize;
+      metrics.frameBroadcastBatchMax.set(batchSize);
     }
-  }, POLL_MS);
+    if (batchSize > 1) metrics.relayCatchupBatchesTotal.inc();
+  }
+
+  snapshot(): { activeRelays: number; running: boolean } {
+    return { activeRelays: this.relays.size, running: this.timer !== null };
+  }
+
+  private runDueTicks(): void {
+    for (const relay of [...this.relays]) {
+      if (this.relays.has(relay)) relay.runDueTicks();
+    }
+  }
 }
 
-function stopSharedSchedulerIfIdle(): void {
-  if (activeRelays.size > 0 || !sharedTickHandle) return;
-  clearInterval(sharedTickHandle);
-  sharedTickHandle = null;
-}
-
-export function frameRelaySchedulerSnapshot(): { activeRelays: number; running: boolean } {
-  return { activeRelays: activeRelays.size, running: sharedTickHandle !== null };
-}
+const sharedScheduler = new RelayScheduler();
 
 export interface FrameRelayOptions {
   now: () => number;
@@ -39,6 +55,7 @@ export interface FrameRelayOptions {
   onFrames: (startTick: number, frames: Frame[]) => void;
   onCeiling: () => void;
   isRunning: () => boolean;
+  scheduler?: RelayScheduler;
 }
 
 export class FrameRelay {
@@ -56,6 +73,7 @@ export class FrameRelay {
   private readonly onFrames: (startTick: number, frames: Frame[]) => void;
   private readonly onCeiling: () => void;
   private readonly isRunning: () => boolean;
+  private readonly scheduler: RelayScheduler;
 
   constructor(options: FrameRelayOptions) {
     this.now = options.now;
@@ -65,6 +83,7 @@ export class FrameRelay {
     this.onFrames = options.onFrames;
     this.onCeiling = options.onCeiling;
     this.isRunning = options.isRunning;
+    this.scheduler = options.scheduler ?? sharedScheduler;
   }
 
   get tick(): number {
@@ -91,13 +110,7 @@ export class FrameRelay {
     const startTick = this.inputLog.length - this.frameBatch.length;
     const batchSize = this.frameBatch.length;
     this.onFrames(startTick, this.frameBatch);
-    metrics.framesBroadcast.inc(batchSize);
-    metrics.frameBroadcastBatchLast.set(batchSize);
-    if (batchSize > maxFrameBroadcastBatch) {
-      maxFrameBroadcastBatch = batchSize;
-      metrics.frameBroadcastBatchMax.set(batchSize);
-    }
-    if (batchSize > 1) metrics.relayCatchupBatchesTotal.inc();
+    this.scheduler.recordBroadcast(batchSize);
     this.frameBatch = [];
   }
 
@@ -105,13 +118,11 @@ export class FrameRelay {
     if (!this.autoTick) return;
     this.lastTickAt = this.now();
     this.tickAccumulator = 0;
-    activeRelays.add(this);
-    ensureSharedScheduler();
+    this.scheduler.add(this);
   }
 
   stop(): void {
-    activeRelays.delete(this);
-    stopSharedSchedulerIfIdle();
+    this.scheduler.remove(this);
   }
 
   runDueTicks(): void {

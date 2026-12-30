@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { createRaidCatalogAccessor } from "./raidCatalog";
+import { TtlCache } from "./ttlCache";
 
-describe("createRaidCatalogAccessor", () => {
+describe("TtlCache", () => {
   test("coalesces concurrent loads", async () => {
     let resolveLoad!: (value: string[]) => void;
     let calls = 0;
@@ -9,10 +9,10 @@ describe("createRaidCatalogAccessor", () => {
       calls++;
       return new Promise<string[]>(resolve => { resolveLoad = resolve; });
     };
-    const get = createRaidCatalogAccessor(load, 60_000);
+    const cache = new TtlCache(load, 60_000);
 
-    const first = get();
-    const second = get();
+    const first = cache.get();
+    const second = cache.get();
     expect(calls).toBe(1);
     resolveLoad(["raid"]);
     expect(await first).toEqual(["raid"]);
@@ -23,15 +23,15 @@ describe("createRaidCatalogAccessor", () => {
     let now = 1_000;
     let calls = 0;
     const load = async () => ({ generation: ++calls });
-    const get = createRaidCatalogAccessor(load, 100, () => now);
+    const cache = new TtlCache(load, 100, () => now);
 
-    const first = await get();
+    const first = await cache.get();
     now = 1_099;
-    expect(await get()).toBe(first);
+    expect(await cache.get()).toBe(first);
     expect(calls).toBe(1);
 
     now = 1_100;
-    const [second, coalesced] = await Promise.all([get(), get()]);
+    const [second, coalesced] = await Promise.all([cache.get(), cache.get()]);
     expect(second).toBe(coalesced);
     expect(second.generation).toBe(2);
     expect(calls).toBe(2);
@@ -39,13 +39,13 @@ describe("createRaidCatalogAccessor", () => {
 
   test("does not cache failed loads", async () => {
     let calls = 0;
-    const get = createRaidCatalogAccessor(async () => {
+    const cache = new TtlCache(async () => {
       if (++calls === 1) throw new Error("scan failed");
       return "ok";
     }, 100);
 
-    await expect(get()).rejects.toThrow("scan failed");
-    expect(await get()).toBe("ok");
+    await expect(cache.get()).rejects.toThrow("scan failed");
+    expect(await cache.get()).toBe("ok");
     expect(calls).toBe(2);
   });
 });

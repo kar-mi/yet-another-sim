@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import type { Frame } from "@model/protocol";
-import { FrameRelay, frameRelaySchedulerSnapshot } from "./frameRelay";
+import { FrameRelay, RelayScheduler } from "./frameRelay";
 
-function makeRelay(options: { autoTick?: boolean; now?: () => number; isRunning?: () => boolean } = {}) {
+function makeRelay(options: { autoTick?: boolean; now?: () => number; isRunning?: () => boolean; scheduler?: RelayScheduler } = {}) {
   const frames: Array<{ startTick: number; frames: Frame[] }> = [];
   const relay = new FrameRelay({
     now: options.now ?? (() => 0),
@@ -12,16 +12,18 @@ function makeRelay(options: { autoTick?: boolean; now?: () => number; isRunning?
     onFrames: (startTick, batch) => frames.push({ startTick, frames: batch }),
     onCeiling: () => {},
     isRunning: options.isRunning ?? (() => true),
+    scheduler: options.scheduler ?? new RelayScheduler(),
   });
   relay.reset(30);
   return { relay, frames };
 }
 
 test("autoTick false does not register with the shared scheduler", () => {
-  const { relay, frames } = makeRelay({ autoTick: false });
+  const scheduler = new RelayScheduler();
+  const { relay, frames } = makeRelay({ autoTick: false, scheduler });
 
   relay.start();
-  expect(frameRelaySchedulerSnapshot()).toEqual({ activeRelays: 0, running: false });
+  expect(scheduler.snapshot()).toEqual({ activeRelays: 0, running: false });
 
   relay.produceFrame();
   relay.flush();
@@ -31,21 +33,22 @@ test("autoTick false does not register with the shared scheduler", () => {
 });
 
 test("autoTick relays register and unregister with one shared scheduler", () => {
-  const a = makeRelay();
-  const b = makeRelay();
+  const scheduler = new RelayScheduler();
+  const a = makeRelay({ scheduler });
+  const b = makeRelay({ scheduler });
 
   try {
     a.relay.start();
-    expect(frameRelaySchedulerSnapshot()).toEqual({ activeRelays: 1, running: true });
+    expect(scheduler.snapshot()).toEqual({ activeRelays: 1, running: true });
 
     b.relay.start();
-    expect(frameRelaySchedulerSnapshot()).toEqual({ activeRelays: 2, running: true });
+    expect(scheduler.snapshot()).toEqual({ activeRelays: 2, running: true });
 
     a.relay.stop();
-    expect(frameRelaySchedulerSnapshot()).toEqual({ activeRelays: 1, running: true });
+    expect(scheduler.snapshot()).toEqual({ activeRelays: 1, running: true });
 
     b.relay.stop();
-    expect(frameRelaySchedulerSnapshot()).toEqual({ activeRelays: 0, running: false });
+    expect(scheduler.snapshot()).toEqual({ activeRelays: 0, running: false });
   } finally {
     a.relay.stop();
     b.relay.stop();
@@ -53,13 +56,14 @@ test("autoTick relays register and unregister with one shared scheduler", () => 
 });
 
 test("starting an already registered relay does not duplicate it", () => {
-  const { relay } = makeRelay();
+  const scheduler = new RelayScheduler();
+  const { relay } = makeRelay({ scheduler });
 
   try {
     relay.start();
     relay.start();
 
-    expect(frameRelaySchedulerSnapshot()).toEqual({ activeRelays: 1, running: true });
+    expect(scheduler.snapshot()).toEqual({ activeRelays: 1, running: true });
   } finally {
     relay.stop();
   }

@@ -6,22 +6,18 @@ import {
   SessionIdSchema,
   normalizeRaidName,
   type LobbySlot,
-  type PlaybackState,
-  type SessionPhase,
   type RaidCategory,
   type RaidEntry,
   type ServerMessage,
-  type DecisionDescription,
-  type BotPatternOption,
 } from "@model/protocol";
 import type { World } from "@model/types";
 import type { NetClient } from "../net";
-import { createElement } from "./dom";
-import { participantId } from "../participant";
+import { createElement, el } from "./dom";
+import { participantIdentity } from "../participant";
 
 const LOBBY_SLOT_ORDER = ["mt", "ot", "h1", "h2", "m1", "m2", "r1", "r2"] as const;
 
-type LobbyMessage = Extract<ServerMessage, { type: "lobby" }>;
+export type LobbyMessage = Extract<ServerMessage, { type: "lobby" }>;
 function normalizeRaidEntry(value: unknown): RaidEntry | null {
   if (!value || typeof value !== "object") return null;
 
@@ -33,7 +29,6 @@ function normalizeRaidEntry(value: unknown): RaidEntry | null {
 
   return { id: entry.id, name };
 }
-
 
 function normalizeCategory(value: unknown): RaidCategory | null {
   if (!value || typeof value !== "object") return null;
@@ -70,208 +65,198 @@ export async function loadRaidCategories(): Promise<RaidCategory[]> {
   return categories;
 }
 
-export function showLanding(options?: { notice?: string }): Promise<string> {
-  return new Promise((resolve) => {
-    const landingNote = "A UUID session link will be created. Copy the page URL to invite others.";
-    const overlay = document.createElement("div");
-    overlay.id = "yas-menu";
+export class LandingScreen {
+  private readonly overlay = el("div", { id: "yas-menu" });
+  private resolve: (sessionId: string) => void = () => {};
 
-    const panel = createElement("div", "yas-menu-panel");
-    overlay.appendChild(panel);
-    document.body.appendChild(overlay);
+  constructor(private readonly notice?: string) {}
 
-    const cleanup = () => {
-      overlay.remove();
-    };
-
-    const createSession = () => {
-      const candidate = crypto.randomUUID();
-      const parsed = SessionIdSchema.safeParse(candidate.trim().toLowerCase());
-      if (!parsed.success) throw new Error("Failed to create session id");
-
-      history.replaceState(null, "", `?s=${encodeURIComponent(parsed.data)}`);
-      cleanup();
-      resolve(parsed.data);
-    };
-
+  open(): Promise<string> {
     const createBtn = createElement("button", "yas-menu-start", "CREATE NEW SESSION");
     createBtn.id = "yas-menu-start-btn";
-    createBtn.addEventListener("click", createSession);
+    createBtn.addEventListener("click", () => this.createSession());
 
+    const panel = createElement("div", "yas-menu-panel");
     panel.append(
       createElement("div", "yas-menu-title", "YET ANOTHER SIM"),
       createElement("div", "yas-menu-subtitle", "CREATE SESSION"),
-      createElement("div", "yas-landing-note", landingNote),
+      createElement("div", "yas-landing-note", "A UUID session link will be created. Copy the page URL to invite others."),
     );
-    if (options?.notice) panel.appendChild(createElement("div", "yas-menu-error", options.notice));
+    if (this.notice) panel.appendChild(createElement("div", "yas-menu-error", this.notice));
     panel.appendChild(createBtn);
+    this.overlay.appendChild(panel);
+    document.body.appendChild(this.overlay);
     createBtn.focus();
-  });
+    return new Promise(resolve => { this.resolve = resolve; });
+  }
+
+  dispose(): void {
+    this.overlay.remove();
+  }
+
+  private createSession(): void {
+    const parsed = SessionIdSchema.safeParse(crypto.randomUUID());
+    if (!parsed.success) throw new Error("Failed to create session id");
+
+    history.replaceState(null, "", `?s=${encodeURIComponent(parsed.data)}`);
+    this.dispose();
+    this.resolve(parsed.data);
+  }
 }
 
-type LobbyResult =
-  | { kind: "started"; world: World; yourPlayerId: string | null; sessionId: string; raidId: string; selectedRaidId: string; isHost: boolean; phase: SessionPhase; playbackState: PlaybackState; rngConstraints: Record<string, number>; rngDecisions: DecisionDescription[]; waymarkPresetId: string | null; hintsEnabled: boolean; botPatternOptions: BotPatternOption[]; botPatternId: string | null; botsInvincible: boolean; botsInvisible: boolean }
-  | { kind: "expired" };
+export type SessionEntry = { world: World; yourPlayerId: string | null; lobby: LobbyMessage | null };
+type LobbyResult = ({ kind: "started" } & SessionEntry) | { kind: "expired" };
 
-export async function showLobby(net: NetClient, sessionId: string, notice?: string): Promise<LobbyResult> {
-  return new Promise((resolve) => {
-    const overlay = document.createElement("div");
-    overlay.id = "yas-menu";
+function lobbySubtitle(message: LobbyMessage): string {
+  if (message.phase === "setup") return "CLAIM PARTY SLOT";
+  if (message.phase === "workshop") return "LOBBY";
+  if (message.playbackState === "playing") return `${message.raidName.toUpperCase()} — IN PROGRESS`;
+  if (message.playbackState === "paused") return `${message.raidName.toUpperCase()} — PAUSED`;
+  if (message.playbackState === "done") return `${message.raidName.toUpperCase()} — FINISHED`;
+  return `${message.raidName.toUpperCase()} — STOPPED`;
+}
 
-    const panel = createElement("div", "yas-menu-panel");
-    overlay.appendChild(panel);
-    document.body.appendChild(overlay);
+export class LobbyScreen {
+  private readonly panel = createElement("div", "yas-menu-panel");
+  private readonly overlay = el("div", { id: "yas-menu" }, [this.panel]);
+  private resolve: (result: LobbyResult) => void = () => {};
+  private subscriptions: (() => void)[] = [];
+  private lastLobby: LobbyMessage | null = null;
 
-    const showError = (message: string) => {
-      let errorEl = panel.querySelector<HTMLDivElement>(".yas-menu-error");
-      if (!errorEl) {
-        errorEl = createElement("div", "yas-menu-error");
-        panel.appendChild(errorEl);
-      }
-      errorEl.textContent = message;
-    };
+  constructor(
+    private readonly net: NetClient,
+    private readonly sessionId: string,
+    private readonly notice?: string,
+  ) {}
 
-    const cleanup = () => {
-      for (const dispose of disposers) dispose();
-      overlay.remove();
-    };
-
-    const renderHeader = (subtitle: string) => {
-      panel.replaceChildren(
-        createElement("div", "yas-menu-title", "YET ANOTHER SIM"),
-        createElement("div", "yas-menu-subtitle", subtitle),
-      );
-    };
-
-    const renderSlot = (slot: LobbySlot, claimedByMe: boolean, observingByMe: boolean): HTMLElement => {
-      const row = createElement("div", "yas-lobby-slot");
-      const meta = createElement("div", "yas-lobby-slot-meta");
-      meta.append(
-        createElement("span", "yas-lobby-slot-id", slot.playerId),
-        createElement("span", "yas-lobby-slot-role", slot.role.toUpperCase()),
-      );
-
-      const ownedByYou = slot.claimedByYou || slot.queuedByYou;
-      const status = slot.queuedByYou ? "QUEUED" : slot.claimedByYou ? "YOU" : slot.claimed ? "CLAIMED" : "BOT";
-      const action = createElement("button", "yas-lobby-slot-action", ownedByYou ? "RELEASE" : "CLAIM");
-      action.disabled = (slot.claimed && !ownedByYou) || (!ownedByYou && (claimedByMe || observingByMe));
-      action.addEventListener("click", () => {
-        net.send(ownedByYou
-          ? { type: "releaseSlot", playerId: slot.playerId }
-          : { type: "claimSlot", playerId: slot.playerId });
-      });
-
-      row.append(meta, createElement("div", "yas-lobby-slot-status", status), action);
-      return row;
-    };
-
-    const renderObserverSlot = (message: LobbyMessage, claimedByMe: boolean): HTMLElement => {
-      const row = createElement("div", "yas-lobby-slot");
-      const meta = createElement("div", "yas-lobby-slot-meta");
-      meta.append(
-        createElement("span", "yas-lobby-slot-id", "obs"),
-        createElement("span", "yas-lobby-slot-role", "OBSERVER"),
-      );
-
-      const observingOrQueued = message.observingByYou || message.observerQueuedByYou;
-      const status = message.observerQueuedByYou ? "QUEUED" : message.observingByYou ? "YOU" : `${message.observerCount}/${message.maxObservers}`;
-      const action = createElement("button", "yas-lobby-slot-action", observingOrQueued ? "RELEASE" : "CLAIM");
-      action.disabled = !observingOrQueued && (claimedByMe || message.observerCount >= message.maxObservers);
-      action.addEventListener("click", () => {
-        action.disabled = true;
-        net.send(observingOrQueued ? { type: "releaseObserver" } : { type: "claimObserver" });
-      });
-
-      row.append(meta, createElement("div", "yas-lobby-slot-status", status), action);
-      return row;
-    };
-
-    const subtitleFor = (message: LobbyMessage): string => {
-      if (message.phase === "setup") return "CLAIM PARTY SLOT";
-      if (message.phase === "workshop") return "LOBBY";
-      if (message.playbackState === "playing") return `${message.raidName.toUpperCase()} — IN PROGRESS`;
-      if (message.playbackState === "paused") return `${message.raidName.toUpperCase()} — PAUSED`;
-      if (message.playbackState === "done") return `${message.raidName.toUpperCase()} — FINISHED`;
-      return `${message.raidName.toUpperCase()} — STOPPED`;
-    };
-
-    const renderLobby = (message: LobbyMessage) => {
-      lastLobby = message;
-      renderHeader(subtitleFor(message));
-
-      const isHost = net.participantId !== null && net.participantId === message.hostParticipantId;
-      const claimedByMe = message.slots.some(slot => slot.claimedByYou || slot.queuedByYou);
-      const seatedByMe = claimedByMe || message.observingByYou || message.observerQueuedByYou;
-
-      const slotList = createElement("div", "yas-lobby-slots");
-      const slotsById = new Map(message.slots.map(slot => [slot.playerId, slot]));
-      for (const playerId of LOBBY_SLOT_ORDER) {
-        const slot = slotsById.get(playerId);
-        if (slot) slotList.appendChild(renderSlot(slot, claimedByMe, message.observingByYou || message.observerQueuedByYou));
-      }
-      slotList.appendChild(renderObserverSlot(message, claimedByMe));
-
-      const canEnterWorkshop = isHost && (message.phase === "setup" || (message.phase === "raid" && message.playbackState !== "playing"));
-      const enterLabel = !isHost
-        ? "WAIT FOR HOST"
-        : message.phase === "raid"
-          ? "RETURN TO LOBBY"
-          : message.phase === "workshop"
-            ? "LOBBY OPEN"
-            : "ENTER LOBBY";
-      const enterBtn = createElement("button", "yas-menu-start", enterLabel);
-      enterBtn.disabled = !canEnterWorkshop;
-      enterBtn.addEventListener("click", () => net.send({ type: "enterWorkshop" }));
-
-      const waitNote = message.phase === "workshop" && !seatedByMe
-        ? createElement("div", "yas-menu-queue-warning", "Claim a slot or an observer seat to enter the lobby.")
-        : message.phase === "raid" && seatedByMe
-          ? createElement("div", "yas-menu-queue-warning", "Raid in progress. Your seat is reserved for the next pull.")
-          : null;
-
-      const sessionEl = createElement("div", "yas-menu-session");
-      sessionEl.append(createElement("span", "yas-menu-note", "Copy the page URL to invite others."));
-
-      panel.append(sessionEl, slotList, enterBtn);
-      if (waitNote) panel.appendChild(waitNote);
-      if (notice) showError(notice);
-    };
-
-    let lastLobby: LobbyMessage | null = null;
-
-    const disposers = [
-      net.on("lobby", renderLobby),
-      net.on("started", message => {
-        const isHost = net.participantId !== null && net.participantId === lastLobby?.hostParticipantId;
-        cleanup();
-        resolve({
-          kind: "started",
-          world: message.world,
-          yourPlayerId: message.yourPlayerId,
-          sessionId,
-          raidId: lastLobby?.raidId ?? EMPTY_RAID_ID,
-          selectedRaidId: lastLobby?.selectedRaidId ?? EMPTY_RAID_ID,
-          isHost,
-          phase: lastLobby?.phase ?? "workshop",
-          playbackState: lastLobby?.playbackState ?? "playing",
-          rngConstraints: lastLobby?.rngConstraints ?? {},
-          rngDecisions: lastLobby?.rngDecisions ?? [],
-          waymarkPresetId: lastLobby?.waymarkPresetId ?? null,
-          hintsEnabled: lastLobby?.hintsEnabled ?? false,
-          botPatternOptions: lastLobby?.botPatternOptions ?? [],
-          botPatternId: lastLobby?.botPatternId ?? null,
-          botsInvincible: lastLobby?.botsInvincible ?? false,
-          botsInvisible: lastLobby?.botsInvisible ?? false,
-        });
-      }),
-      net.on("sessionExpired", () => {
-        cleanup();
-        resolve({ kind: "expired" });
-      }),
-      net.on("error", message => showError(message.message)),
+  open(): Promise<LobbyResult> {
+    const result = new Promise<LobbyResult>(resolve => { this.resolve = resolve; });
+    document.body.appendChild(this.overlay);
+    this.subscriptions = [
+      this.net.on("lobby", message => this.renderLobby(message)),
+      this.net.on("started", message => this.finish({
+        kind: "started",
+        world: message.world,
+        yourPlayerId: message.yourPlayerId,
+        lobby: this.lastLobby,
+      })),
+      this.net.on("sessionExpired", () => this.finish({ kind: "expired" })),
+      this.net.on("error", message => this.showError(message.message)),
     ];
+    this.renderHeader("WAITING FOR LOBBY");
+    this.net.send({ type: "join", sessionId: this.sessionId, raidId: EMPTY_RAID_ID, participantId: participantIdentity.id });
+    return result;
+  }
 
-    renderHeader("WAITING FOR LOBBY");
-    net.send({ type: "join", sessionId, raidId: EMPTY_RAID_ID, participantId: participantId() });
-  });
+  dispose(): void {
+    for (const unsubscribe of this.subscriptions) unsubscribe();
+    this.subscriptions = [];
+    this.overlay.remove();
+  }
+
+  private finish(result: LobbyResult): void {
+    this.dispose();
+    this.resolve(result);
+  }
+
+  private showError(message: string): void {
+    let errorEl = this.panel.querySelector<HTMLDivElement>(".yas-menu-error");
+    if (!errorEl) {
+      errorEl = createElement("div", "yas-menu-error");
+      this.panel.appendChild(errorEl);
+    }
+    errorEl.textContent = message;
+  }
+
+  private renderHeader(subtitle: string): void {
+    this.panel.replaceChildren(
+      createElement("div", "yas-menu-title", "YET ANOTHER SIM"),
+      createElement("div", "yas-menu-subtitle", subtitle),
+    );
+  }
+
+  private renderSlot(slot: LobbySlot, claimedByMe: boolean, observingByMe: boolean): HTMLElement {
+    const row = createElement("div", "yas-lobby-slot");
+    const meta = createElement("div", "yas-lobby-slot-meta");
+    meta.append(
+      createElement("span", "yas-lobby-slot-id", slot.playerId),
+      createElement("span", "yas-lobby-slot-role", slot.role.toUpperCase()),
+    );
+
+    const ownedByYou = slot.claimedByYou || slot.queuedByYou;
+    const status = slot.queuedByYou ? "QUEUED" : slot.claimedByYou ? "YOU" : slot.claimed ? "CLAIMED" : "BOT";
+    const action = createElement("button", "yas-lobby-slot-action", ownedByYou ? "RELEASE" : "CLAIM");
+    action.disabled = (slot.claimed && !ownedByYou) || (!ownedByYou && (claimedByMe || observingByMe));
+    action.addEventListener("click", () => {
+      this.net.send(ownedByYou
+        ? { type: "releaseSlot", playerId: slot.playerId }
+        : { type: "claimSlot", playerId: slot.playerId });
+    });
+
+    row.append(meta, createElement("div", "yas-lobby-slot-status", status), action);
+    return row;
+  }
+
+  private renderObserverSlot(message: LobbyMessage, claimedByMe: boolean): HTMLElement {
+    const row = createElement("div", "yas-lobby-slot");
+    const meta = createElement("div", "yas-lobby-slot-meta");
+    meta.append(
+      createElement("span", "yas-lobby-slot-id", "obs"),
+      createElement("span", "yas-lobby-slot-role", "OBSERVER"),
+    );
+
+    const observingOrQueued = message.observingByYou || message.observerQueuedByYou;
+    const status = message.observerQueuedByYou ? "QUEUED" : message.observingByYou ? "YOU" : `${message.observerCount}/${message.maxObservers}`;
+    const action = createElement("button", "yas-lobby-slot-action", observingOrQueued ? "RELEASE" : "CLAIM");
+    action.disabled = !observingOrQueued && (claimedByMe || message.observerCount >= message.maxObservers);
+    action.addEventListener("click", () => {
+      action.disabled = true;
+      this.net.send(observingOrQueued ? { type: "releaseObserver" } : { type: "claimObserver" });
+    });
+
+    row.append(meta, createElement("div", "yas-lobby-slot-status", status), action);
+    return row;
+  }
+
+  private renderLobby(message: LobbyMessage): void {
+    this.lastLobby = message;
+    this.renderHeader(lobbySubtitle(message));
+
+    const isHost = this.net.participantId !== null && this.net.participantId === message.hostParticipantId;
+    const claimedByMe = message.slots.some(slot => slot.claimedByYou || slot.queuedByYou);
+    const seatedByMe = claimedByMe || message.observingByYou || message.observerQueuedByYou;
+
+    const slotList = createElement("div", "yas-lobby-slots");
+    const slotsById = new Map(message.slots.map(slot => [slot.playerId, slot]));
+    for (const playerId of LOBBY_SLOT_ORDER) {
+      const slot = slotsById.get(playerId);
+      if (slot) slotList.appendChild(this.renderSlot(slot, claimedByMe, message.observingByYou || message.observerQueuedByYou));
+    }
+    slotList.appendChild(this.renderObserverSlot(message, claimedByMe));
+
+    const canEnterWorkshop = isHost && (message.phase === "setup" || (message.phase === "raid" && message.playbackState !== "playing"));
+    const enterLabel = !isHost
+      ? "WAIT FOR HOST"
+      : message.phase === "raid"
+        ? "RETURN TO LOBBY"
+        : message.phase === "workshop"
+          ? "LOBBY OPEN"
+          : "ENTER LOBBY";
+    const enterBtn = createElement("button", "yas-menu-start", enterLabel);
+    enterBtn.disabled = !canEnterWorkshop;
+    enterBtn.addEventListener("click", () => this.net.send({ type: "enterWorkshop" }));
+
+    const waitNote = message.phase === "workshop" && !seatedByMe
+      ? createElement("div", "yas-menu-queue-warning", "Claim a slot or an observer seat to enter the lobby.")
+      : message.phase === "raid" && seatedByMe
+        ? createElement("div", "yas-menu-queue-warning", "Raid in progress. Your seat is reserved for the next pull.")
+        : null;
+
+    const sessionEl = createElement("div", "yas-menu-session");
+    sessionEl.append(createElement("span", "yas-menu-note", "Copy the page URL to invite others."));
+
+    this.panel.append(sessionEl, slotList, enterBtn);
+    if (waitNote) this.panel.appendChild(waitNote);
+    if (this.notice) this.showError(this.notice);
+  }
 }

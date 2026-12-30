@@ -15,42 +15,10 @@ import type {
   ControllerModifier,
 } from "./actions";
 import { DEFAULT_BINDINGS } from "./settings";
-import type { KeyBindings, ControllerType } from "./settings";
-
-const keys = new Set<string>();
-let jumpPressed = false;
-let sprintPressed = false;
-let antiKbPressed = false;
-let provokePressed = false;
-let swapTargetPressed = false;
-let invincibilityToggled = false;
-let cooldownsToggled = false;
-let keyBindings: KeyBindings = { ...DEFAULT_BINDINGS };
-let controllerBindings: ControllerBindings = { ...DEFAULT_CONTROLLER_BINDINGS };
-let prevButtons: boolean[] = [];
-let controllerDeadzone = 0.15;
-let selectedGamepadIndex: number | null = null;
-let controlScheme: "legacy" | "standard" = "legacy";
-let standardFacing = 0;
-let standardFacingSynced = false;
-let keyboardCameraPan = 0;
-let oneShotSink: (() => void) | null = null;
-let cachedPads: ReturnType<typeof navigator.getGamepads> | null = null;
-let inputSuppressed = false;
+import type { KeyBindings, ControllerType, Settings } from "./settings";
 
 const STANDARD_TURN_RATE = 2.6;
 const CAMERA_FOLLOW_RATE = 4;
-
-function getGamepad(): Gamepad | null {
-  const pads = cachedPads ?? navigator.getGamepads();
-  if (selectedGamepadIndex !== null && pads[selectedGamepadIndex]) {
-    return pads[selectedGamepadIndex];
-  }
-  for (const gp of pads) {
-    if (gp) return gp;
-  }
-  return null;
-}
 
 function relMove(st: number, f: number, ang: number): Vec2 {
   const c = Math.cos(ang), s = Math.sin(ang);
@@ -101,248 +69,296 @@ function activeModifier(gp: Gamepad): ControllerModifier {
   return "none";
 }
 
-export function getActiveModifier(): ControllerModifier {
-  const gp = getGamepad();
-  return gp ? activeModifier(gp) : "none";
-}
+type ControllerInfo = { index: number; name: string; type: ControllerType };
+type GamepadSource = () => readonly (Gamepad | null)[];
 
-export function readControllerCombo(): ControllerCombo | null {
-  const gp = getGamepad();
-  if (!gp) return null;
-  const modifier = activeModifier(gp);
-  for (const button of ALL_BUTTONS) {
-    if (gp.buttons[physicalIndex(button, gp)]?.pressed) return { modifier, button };
+export class InputController {
+  private readonly keys = new Set<string>();
+  private jumpPressed = false;
+  private sprintPressed = false;
+  private antiKbPressed = false;
+  private provokePressed = false;
+  private swapTargetPressed = false;
+  private invincibilityToggled = false;
+  private cooldownsToggled = false;
+  private keyBindings: KeyBindings = { ...DEFAULT_BINDINGS };
+  private controllerBindings: ControllerBindings = { ...DEFAULT_CONTROLLER_BINDINGS };
+  private prevButtons: boolean[] = [];
+  private controllerDeadzone = 0.15;
+  private selectedGamepadIndex: number | null = null;
+  private controlScheme: Settings["controlScheme"] = "legacy";
+  private standardFacing = 0;
+  private standardFacingSynced = false;
+  private keyboardCameraPan = 0;
+  private oneShotSink: (() => void) | null = null;
+  private cachedPads: ReturnType<GamepadSource> | null = null;
+  private inputSuppressed = false;
+
+  constructor(
+    private readonly keySource: EventTarget = window,
+    private readonly readGamepads: GamepadSource = () => navigator.getGamepads(),
+  ) {}
+
+  getActiveModifier(): ControllerModifier {
+    const gp = this.getGamepad();
+    return gp ? activeModifier(gp) : "none";
   }
-  return null;
-}
 
-export function getControllerInfo(): { index: number; name: string; type: ControllerType } | null {
-  const gp = getGamepad();
-  if (!gp) return null;
-  return { index: gp.index, name: gp.id, type: detectType(gp) };
-}
-
-export function listControllers(): { index: number; name: string; type: ControllerType }[] {
-  const out: { index: number; name: string; type: ControllerType }[] = [];
-  for (const gp of navigator.getGamepads()) {
-    if (gp) out.push({ index: gp.index, name: gp.id, type: detectType(gp) });
+  readControllerCombo(): ControllerCombo | null {
+    const gp = this.getGamepad();
+    if (!gp) return null;
+    const modifier = activeModifier(gp);
+    for (const button of ALL_BUTTONS) {
+      if (gp.buttons[physicalIndex(button, gp)]?.pressed) return { modifier, button };
+    }
+    return null;
   }
-  return out;
-}
 
-export function setActiveGamepad(index: number | null): void {
-  selectedGamepadIndex = index;
-  prevButtons.length = 0;
-  cachedPads = null;
-}
-
-export function setKeyBindings(kb: KeyBindings): void {
-  keyBindings = kb;
-}
-
-export function setControllerBindings(cb: ControllerBindings): void {
-  controllerBindings = cb;
-}
-
-export function setControllerDeadzone(dz: number): void {
-  controllerDeadzone = dz;
-}
-
-export function setControlScheme(scheme: "legacy" | "standard"): void {
-  controlScheme = scheme;
-  standardFacingSynced = false;
-}
-
-export function setOneShotSink(fn: (() => void) | null): void {
-  oneShotSink = fn;
-}
-
-export function getKeyboardCameraPan(): number {
-  return keyboardCameraPan;
-}
-
-export function getRightStick(): { x: number; y: number } {
-  const gp = inputSuppressed ? null : getGamepad();
-  if (!gp) return { x: 0, y: 0 };
-  const yAxis = detectType(gp) === 'ps5' && gp.mapping !== 'standard' ? 5 : 3;
-  return {
-    x: applyDeadzone(gp.axes[2] ?? 0, controllerDeadzone),
-    y: applyDeadzone(gp.axes[yAxis] ?? 0, controllerDeadzone),
-  };
-}
-
-export function toggleCooldowns(): void {
-  cooldownsToggled = true;
-  oneShotSink?.();
-}
-
-export function toggleInvincibility(): void {
-  invincibilityToggled = true;
-  oneShotSink?.();
-}
-
-export function triggerAction(actionId: ActionId): void {
-  switch (actionId) {
-    case "jump":
-      jumpPressed = true;
-      break;
-    case "sprint":
-      sprintPressed = true;
-      break;
-    case "antiKnockback":
-      antiKbPressed = true;
-      break;
-    case "provoke":
-      provokePressed = true;
-      break;
-    case "swapTarget":
-      swapTargetPressed = true;
-      break;
+  getControllerInfo(): ControllerInfo | null {
+    const gp = this.getGamepad();
+    if (!gp) return null;
+    return { index: gp.index, name: gp.id, type: detectType(gp) };
   }
-}
 
-export function setGameplayInputSuppressed(suppressed: boolean): void {
-  inputSuppressed = suppressed;
-}
+  listControllers(): ControllerInfo[] {
+    const out: ControllerInfo[] = [];
+    for (const gp of this.readGamepads()) {
+      if (gp) out.push({ index: gp.index, name: gp.id, type: detectType(gp) });
+    }
+    return out;
+  }
 
-export function initInput(): () => void {
-  const onKeyDown = (e: KeyboardEvent) => {
+  setActiveGamepad(index: number | null): void {
+    this.selectedGamepadIndex = index;
+    this.prevButtons.length = 0;
+    this.cachedPads = null;
+  }
+
+  setKeyBindings(kb: KeyBindings): void {
+    this.keyBindings = kb;
+  }
+
+  setControllerBindings(cb: ControllerBindings): void {
+    this.controllerBindings = cb;
+  }
+
+  setControllerDeadzone(dz: number): void {
+    this.controllerDeadzone = dz;
+  }
+
+  setControlScheme(scheme: Settings["controlScheme"]): void {
+    this.controlScheme = scheme;
+    this.standardFacingSynced = false;
+  }
+
+  setOneShotSink(fn: (() => void) | null): void {
+    this.oneShotSink = fn;
+  }
+
+  getKeyboardCameraPan(): number {
+    return this.keyboardCameraPan;
+  }
+
+  getRightStick(): { x: number; y: number } {
+    const gp = this.inputSuppressed ? null : this.getGamepad();
+    if (!gp) return { x: 0, y: 0 };
+    const yAxis = detectType(gp) === 'ps5' && gp.mapping !== 'standard' ? 5 : 3;
+    return {
+      x: applyDeadzone(gp.axes[2] ?? 0, this.controllerDeadzone),
+      y: applyDeadzone(gp.axes[yAxis] ?? 0, this.controllerDeadzone),
+    };
+  }
+
+  toggleCooldowns(): void {
+    this.cooldownsToggled = true;
+    this.oneShotSink?.();
+  }
+
+  toggleInvincibility(): void {
+    this.invincibilityToggled = true;
+    this.oneShotSink?.();
+  }
+
+  triggerAction(actionId: ActionId): void {
+    switch (actionId) {
+      case "jump":
+        this.jumpPressed = true;
+        break;
+      case "sprint":
+        this.sprintPressed = true;
+        break;
+      case "antiKnockback":
+        this.antiKbPressed = true;
+        break;
+      case "provoke":
+        this.provokePressed = true;
+        break;
+      case "swapTarget":
+        this.swapTargetPressed = true;
+        break;
+    }
+  }
+
+  setGameplayInputSuppressed(suppressed: boolean): void {
+    this.inputSuppressed = suppressed;
+  }
+
+  attach(): void {
+    this.keySource.addEventListener("keydown", this.onKeyDown);
+    this.keySource.addEventListener("keyup", this.onKeyUp);
+  }
+
+  detach(): void {
+    this.keySource.removeEventListener("keydown", this.onKeyDown);
+    this.keySource.removeEventListener("keyup", this.onKeyUp);
+  }
+
+  private readonly onKeyDown = (event: Event): void => {
+    const e = event as KeyboardEvent;
     let fired = false;
-    keys.add(e.code);
-    if (e.code === keyBindings.jump && !e.repeat) {
-      jumpPressed = true;
+    this.keys.add(e.code);
+    if (e.code === this.keyBindings.jump && !e.repeat) {
+      this.jumpPressed = true;
       fired = true;
       e.preventDefault();
     }
-    if (e.code === keyBindings.sprint && !e.repeat) {
-      sprintPressed = true;
+    if (e.code === this.keyBindings.sprint && !e.repeat) {
+      this.sprintPressed = true;
       fired = true;
     }
-    if (e.code === keyBindings.antiKnockback && !e.repeat) {
-      antiKbPressed = true;
+    if (e.code === this.keyBindings.antiKnockback && !e.repeat) {
+      this.antiKbPressed = true;
       fired = true;
     }
-    if (e.code === keyBindings.provoke && !e.repeat) {
-      provokePressed = true;
+    if (e.code === this.keyBindings.provoke && !e.repeat) {
+      this.provokePressed = true;
       fired = true;
     }
-    if (e.code === keyBindings.swapTarget && !e.repeat) {
-      swapTargetPressed = true;
+    if (e.code === this.keyBindings.swapTarget && !e.repeat) {
+      this.swapTargetPressed = true;
       fired = true;
       e.preventDefault();
     }
-    if (fired) oneShotSink?.();
+    if (fired) this.oneShotSink?.();
   };
-  const onKeyUp = (e: KeyboardEvent) => keys.delete(e.code);
-  window.addEventListener("keydown", onKeyDown);
-  window.addEventListener("keyup", onKeyUp);
-  return () => {
-    window.removeEventListener("keydown", onKeyDown);
-    window.removeEventListener("keyup", onKeyUp);
+
+  private readonly onKeyUp = (event: Event): void => {
+    this.keys.delete((event as KeyboardEvent).code);
   };
-}
 
-export function getIntent(cameraYaw: number, dt: number, mouse: { left: boolean; right: boolean }): Intent {
-  cachedPads = navigator.getGamepads();
-  if (inputSuppressed) {
-    keys.clear();
-    jumpPressed = sprintPressed = antiKbPressed = provokePressed = swapTargetPressed = false;
-    invincibilityToggled = false;
-    cooldownsToggled = false;
-    keyboardCameraPan = 0;
-    const pad = getGamepad();
-    if (pad) {
-      for (let i = 0; i < pad.buttons.length; i++) prevButtons[i] = pad.buttons[i].pressed;
-      prevButtons.length = pad.buttons.length;
+  getIntent(cameraYaw: number, dt: number, mouse: { left: boolean; right: boolean }): Intent {
+    this.cachedPads = this.readGamepads();
+    if (this.inputSuppressed) {
+      this.keys.clear();
+      this.jumpPressed = this.sprintPressed = this.antiKbPressed = this.provokePressed = this.swapTargetPressed = false;
+      this.invincibilityToggled = false;
+      this.cooldownsToggled = false;
+      this.keyboardCameraPan = 0;
+      const pad = this.getGamepad();
+      if (pad) {
+        for (let i = 0; i < pad.buttons.length; i++) this.prevButtons[i] = pad.buttons[i].pressed;
+        this.prevButtons.length = pad.buttons.length;
+      }
+      return { move: { x: 0, z: 0 } };
     }
-    return { move: { x: 0, z: 0 } };
-  }
-  const jump = jumpPressed;
-  jumpPressed = false;
-  const sprint = sprintPressed;
-  sprintPressed = false;
-  const antiKnockback = antiKbPressed;
-  antiKbPressed = false;
-  const provoke = provokePressed;
-  provokePressed = false;
-  const cycleTarget = swapTargetPressed || undefined;
-  swapTargetPressed = false;
-  const toggleCooldowns = cooldownsToggled || undefined;
-  cooldownsToggled = false;
-  const toggleInvincibility = invincibilityToggled || undefined;
-  invincibilityToggled = false;
+    const jump = this.jumpPressed;
+    this.jumpPressed = false;
+    const sprint = this.sprintPressed;
+    this.sprintPressed = false;
+    const antiKnockback = this.antiKbPressed;
+    this.antiKbPressed = false;
+    const provoke = this.provokePressed;
+    this.provokePressed = false;
+    const cycleTarget = this.swapTargetPressed || undefined;
+    this.swapTargetPressed = false;
+    const toggleCooldowns = this.cooldownsToggled || undefined;
+    this.cooldownsToggled = false;
+    const toggleInvincibility = this.invincibilityToggled || undefined;
+    this.invincibilityToggled = false;
 
-  let fb = 0, strafe = 0;
-  if (keys.has(keyBindings.moveForward)) fb += 1;
-  if (keys.has(keyBindings.moveBack)) fb -= 1;
-  if (keys.has(keyBindings.strafeLeft)) strafe -= 1;
-  if (keys.has(keyBindings.strafeRight)) strafe += 1;
+    let fb = 0, strafe = 0;
+    if (this.keys.has(this.keyBindings.moveForward)) fb += 1;
+    if (this.keys.has(this.keyBindings.moveBack)) fb -= 1;
+    if (this.keys.has(this.keyBindings.strafeLeft)) strafe -= 1;
+    if (this.keys.has(this.keyBindings.strafeRight)) strafe += 1;
 
-  let pan = 0;
-  if (keys.has(keyBindings.cameraPanLeft)) pan -= 1;
-  if (keys.has(keyBindings.cameraPanRight)) pan += 1;
+    let pan = 0;
+    if (this.keys.has(this.keyBindings.cameraPanLeft)) pan -= 1;
+    if (this.keys.has(this.keyBindings.cameraPanRight)) pan += 1;
 
-  const gp = getGamepad();
-  let usingStick = false;
-  if (gp) {
-    const lx = applyDeadzone(gp.axes[0] ?? 0, controllerDeadzone);
-    const ly = applyDeadzone(gp.axes[1] ?? 0, controllerDeadzone);
-    if (lx !== 0 || ly !== 0) {
-      strafe = lx;
-      fb = -ly;
-      usingStick = true;
+    const gp = this.getGamepad();
+    let usingStick = false;
+    if (gp) {
+      const lx = applyDeadzone(gp.axes[0] ?? 0, this.controllerDeadzone);
+      const ly = applyDeadzone(gp.axes[1] ?? 0, this.controllerDeadzone);
+      if (lx !== 0 || ly !== 0) {
+        strafe = lx;
+        fb = -ly;
+        usingStick = true;
+      }
+
+      const active = activeModifier(gp);
+      for (const actionId of Object.keys(this.controllerBindings) as ActionId[]) {
+        const combo = this.controllerBindings[actionId];
+        if (combo.modifier !== active) continue;
+        const idx = physicalIndex(combo.button, gp);
+        const pressed = gp.buttons[idx]?.pressed ?? false;
+        if (pressed && !(this.prevButtons[idx] ?? false)) this.triggerAction(actionId);
+      }
+      for (let i = 0; i < gp.buttons.length; i++) this.prevButtons[i] = gp.buttons[i].pressed;
+      if (this.prevButtons.length > gp.buttons.length) this.prevButtons.length = gp.buttons.length;
     }
 
-    const active = activeModifier(gp);
-    for (const actionId of Object.keys(controllerBindings) as ActionId[]) {
-      const combo = controllerBindings[actionId];
-      if (combo.modifier !== active) continue;
-      const idx = physicalIndex(combo.button, gp);
-      const pressed = gp.buttons[idx]?.pressed ?? false;
-      if (pressed && !(prevButtons[idx] ?? false)) triggerAction(actionId);
-    }
-    for (let i = 0; i < gp.buttons.length; i++) prevButtons[i] = gp.buttons[i].pressed;
-    if (prevButtons.length > gp.buttons.length) prevButtons.length = gp.buttons.length;
-  }
+    let move = { x: 0, z: 0 };
+    let facing: number | undefined;
+    this.keyboardCameraPan = 0;
 
-  let move = { x: 0, z: 0 };
-  let facing: number | undefined;
-  keyboardCameraPan = 0;
-
-  if (controlScheme === "legacy" && !usingStick) {
-    const lateral = Math.max(-1, Math.min(1, strafe + pan));
-    if (lateral !== 0 || fb !== 0) {
-      move = relMove(lateral, fb, cameraYaw);
-      const heading = Math.atan2(move.x, move.z);
-      if (pan !== 0 || strafe === 0) {
-        facing = heading;
-      } else if (fb === 0) {
-        facing = cameraYaw;
-      } else if (fb > 0) {
-        facing = heading;
-      } else {
-        facing = Math.atan2(-move.x, -move.z);
+    if (this.controlScheme === "legacy" && !usingStick) {
+      const lateral = Math.max(-1, Math.min(1, strafe + pan));
+      if (lateral !== 0 || fb !== 0) {
+        move = relMove(lateral, fb, cameraYaw);
+        const heading = Math.atan2(move.x, move.z);
+        if (pan !== 0 || strafe === 0) {
+          facing = heading;
+        } else if (fb === 0) {
+          facing = cameraYaw;
+        } else if (fb > 0) {
+          facing = heading;
+        } else {
+          facing = Math.atan2(-move.x, -move.z);
+        }
+      }
+    } else if (usingStick) {
+      if (strafe !== 0 || fb !== 0) {
+        move = relMove(strafe, fb, cameraYaw);
+        facing = Math.atan2(move.x, move.z);
+      }
+    } else {
+      if (!this.standardFacingSynced) { this.standardFacing = cameraYaw; this.standardFacingSynced = true; }
+      if (mouse.right) {
+        this.standardFacing = cameraYaw;
+      } else if (pan !== 0) {
+        this.standardFacing = normalizeAngle(this.standardFacing + pan * STANDARD_TURN_RATE * dt);
+      }
+      facing = this.standardFacing;
+      const moving = strafe !== 0 || fb !== 0;
+      if (moving) move = relMove(strafe, fb, this.standardFacing);
+      if (!mouse.left && !mouse.right && (moving || pan !== 0)) {
+        this.keyboardCameraPan = shortestAngleDelta(cameraYaw, this.standardFacing) * Math.min(1, dt * CAMERA_FOLLOW_RATE);
       }
     }
-  } else if (usingStick) {
-    if (strafe !== 0 || fb !== 0) {
-      move = relMove(strafe, fb, cameraYaw);
-      facing = Math.atan2(move.x, move.z);
-    }
-  } else {
-    if (!standardFacingSynced) { standardFacing = cameraYaw; standardFacingSynced = true; }
-    if (mouse.right) {
-      standardFacing = cameraYaw;
-    } else if (pan !== 0) {
-      standardFacing = normalizeAngle(standardFacing + pan * STANDARD_TURN_RATE * dt);
-    }
-    facing = standardFacing;
-    const moving = strafe !== 0 || fb !== 0;
-    if (moving) move = relMove(strafe, fb, standardFacing);
-    if (!mouse.left && !mouse.right && (moving || pan !== 0)) {
-      keyboardCameraPan = shortestAngleDelta(cameraYaw, standardFacing) * Math.min(1, dt * CAMERA_FOLLOW_RATE);
-    }
+
+    return { move, facing, jump, sprint, antiKnockback, provoke, cycleTarget, toggleInvincibility, toggleCooldowns };
   }
 
-  return { move, facing, jump, sprint, antiKnockback, provoke, cycleTarget, toggleInvincibility, toggleCooldowns };
+  private getGamepad(): Gamepad | null {
+    const pads = this.cachedPads ?? this.readGamepads();
+    if (this.selectedGamepadIndex !== null && pads[this.selectedGamepadIndex]) {
+      return pads[this.selectedGamepadIndex];
+    }
+    for (const gp of pads) {
+      if (gp) return gp;
+    }
+    return null;
+  }
 }

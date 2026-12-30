@@ -32,6 +32,7 @@ export function resolveGazes(ctx: TickContext): {
           : undefined;
         gazes.push({
           id,
+          sourceId: carrier ? pg.id : undefined,
           name: pg.name,
           pos: carrier ? { ...carrier.pos } : pg.pos,
           excludePlayerId: carrier?.id,
@@ -74,7 +75,7 @@ export function resolveGazes(ctx: TickContext): {
           ? pointInShape({ kind: "cone", origin: gz.pos, direction: gz.direction, ...gz.carrierCone }, player.pos)
           : gz.reverse ? !looking : looking;
         if (hit) {
-          applyMechanicDamage(ctx, player, gz.damage, gz.damageType, mechanicSource(ctx, gz.id, gz.name));
+          applyMechanicDamage(ctx, player, gz.damage, gz.damageType, mechanicSource(ctx, gz.sourceId ?? gz.id, gz.name));
           log.push({ t: time, mechanic: gz.name, playerId: player.id, event: "hit" });
           if (gz.applyEffect && player.alive) {
             applyStatus(player, gz.applyEffect, `${gz.id}-${player.id}-eff`, statusServices(ctx));
