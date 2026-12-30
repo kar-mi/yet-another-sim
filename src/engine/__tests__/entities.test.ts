@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { CrystalEntity } from "@model/types";
-import { entityPosition } from "../entities/lookup";
+import { entityPosition, requireEntity, tetherOrbPositions } from "../entities/lookup";
 import { applyBotPatterns, loadBotPatterns } from "../schema/raidLoader";
 import { createWorld } from "../world";
 import { baseRaid, loadRaid } from "./helpers";
@@ -39,6 +39,18 @@ test("a crystal trio is deterministic and places wind opposite the empty slot", 
   const empty = [0, 1, 2, 3].find(slot => !slots.includes(slot))!;
   expect(slots[0]).toBe((empty + 2) % 4);
   expect(() => load([{ id: "crystals", kind: "crystalTrio", spots: spots.slice(0, 3) }])).toThrow();
+});
+
+test("blackHole combos resolve to a deterministic orb layout, and exclude fixed orbs", () => {
+  const { orbs, ...base } = blackHole;
+  const combos = [orbs, [...orbs, { pos: [5, 5], tether: false }]];
+  const raid = load([{ ...base, combos }]);
+  const { entities } = createWorld(raid, 123);
+  expect(createWorld(raid, 123).entities).toEqual(entities);
+  expect(tetherOrbPositions(requireEntity(entities, "bh", "blackHole"))).toHaveLength(1);
+
+  expect(() => load([base])).toThrow("exactly one of orbs or combos");
+  expect(() => load([{ ...base, orbs, combos }])).toThrow("exactly one of orbs or combos");
 });
 
 test("entityPosition resolves point entities, tether orbs, and the locked tether order", () => {

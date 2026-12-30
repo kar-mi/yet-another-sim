@@ -1,4 +1,4 @@
-import type { CrystalElement, CrystalEntity, RaidEntity } from "@model/types";
+import { TRIO_ELEMENTS, trioCrystalId, type RaidEntity } from "@model/types";
 import { randomInt } from "@shared/rng";
 import { toVec2 } from "../schema/eventTransforms";
 import type { RaidDef } from "../schema/raidSchema";
@@ -40,10 +40,10 @@ export function placeCrystals(
     const windIndex = (emptyIndex + 2) % 4;
     const remaining = [0, 1, 2, 3].filter(i => i !== emptyIndex && i !== windIndex);
     const [fireIndex, waterIndex] = swap === 0 ? remaining : [remaining[1]!, remaining[0]!];
-    const crystal = (element: CrystalElement, spot: number): CrystalEntity => ({
-      id: `crystal-${element}`, kind: "crystal", element, pos: toVec2(def.spots[spot]!), ...lifetime(def),
-    });
-    placed.set(def.id, [crystal("wind", windIndex), crystal("fire", fireIndex!), crystal("water", waterIndex!)]);
+    const slots = { wind: windIndex, fire: fireIndex!, water: waterIndex! };
+    placed.set(def.id, TRIO_ELEMENTS.map(element => ({
+      id: trioCrystalId(element), kind: "crystal", element, pos: toVec2(def.spots[slots[element]]!), ...lifetime(def),
+    })));
   }
   return { placed, rngState: nextState };
 }

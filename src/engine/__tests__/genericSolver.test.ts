@@ -791,7 +791,7 @@ test("tetherMidpoint returns the live orb-to-holder midpoint", () => {
       player({ id: "holder", pos: { x: 3, z: 5 } }),
     ],
     blackHoleTetherOrder: { bh: [{ x: 17, z: 0 }] },
-    tetherSources: [{ pos: { x: 17, z: 0 }, tetheredPlayerId: "holder", finalized: false }],
+    tetherSources: [{ from: { entity: "bh", order: 0 }, pos: { x: 17, z: 0 }, tetheredPlayerId: "holder", finalized: false }],
     botSolvers: { generic: [{ when: { static: true }, tetherMidpoint: { entity: "bh", order: 0 } }] },
   });
 
@@ -806,7 +806,7 @@ test("tetherMidpoint with a spot sends holders to the pulled soak and non-holder
       player({ id: "interceptor", pos: { x: 8, z: 0 } }),
     ],
     blackHoleTetherOrder: { bh: [{ x: 0, z: 10 }] },
-    tetherSources: [{ pos: { x: 0, z: 10 }, tetheredPlayerId: "holder", finalized: false }],
+    tetherSources: [{ from: { entity: "bh", order: 0 }, pos: { x: 0, z: 10 }, tetheredPlayerId: "holder", finalized: false }],
     botSolvers: { generic: [{
       when: { static: true },
       tetherMidpoint: { entity: "bh", order: 0 },
@@ -826,7 +826,7 @@ test("tetherMidpoint spot pull clamps at the source", () => {
     time: 10,
     players: [player({ id: "holder", pos: { x: 0, z: 0 } })],
     blackHoleTetherOrder: { bh: [{ x: 0, z: 1 }] },
-    tetherSources: [{ pos: { x: 0, z: 1 }, tetheredPlayerId: "holder", finalized: false }],
+    tetherSources: [{ from: { entity: "bh", order: 0 }, pos: { x: 0, z: 1 }, tetheredPlayerId: "holder", finalized: false }],
     botSolvers: { generic: [{
       when: { static: true },
       tetherMidpoint: { entity: "bh", order: 0 },
@@ -843,7 +843,7 @@ test("tetherMidpoint falls through when this bot already holds the tether", () =
     time: 10,
     players: [player({ id: "holder", pos: { x: 3, z: 5 } })],
     blackHoleTetherOrder: { bh: [{ x: 17, z: 0 }] },
-    tetherSources: [{ pos: { x: 17, z: 0 }, tetheredPlayerId: "holder", finalized: false }],
+    tetherSources: [{ from: { entity: "bh", order: 0 }, pos: { x: 17, z: 0 }, tetheredPlayerId: "holder", finalized: false }],
     botSolvers: { generic: [
       { when: { static: true }, tetherMidpoint: { entity: "bh", order: 0 } },
       { when: { static: true }, spot: { x: 9, z: 9 } },
@@ -866,12 +866,12 @@ test("tetherMidpoint falls through without a resolved live tether", () => {
   expect(genericSolverWaypoint(player({ id: "interceptor" }), world({
     ...base,
     blackHoleTetherOrder: {},
-    tetherSources: [{ pos: { x: 17, z: 0 }, tetheredPlayerId: "holder", finalized: false }],
+    tetherSources: [{ from: { entity: "bh", order: 0 }, pos: { x: 17, z: 0 }, tetheredPlayerId: "holder", finalized: false }],
   }))).toEqual({ x: 9, z: 9 });
   expect(genericSolverWaypoint(player({ id: "interceptor" }), world({
     ...base,
     blackHoleTetherOrder: { bh: [{ x: 17, z: 0 }] },
-    tetherSources: [{ pos: { x: 17, z: 0 }, tetheredPlayerId: "holder", finalized: true }],
+    tetherSources: [{ from: { entity: "bh", order: 0 }, pos: { x: 17, z: 0 }, tetheredPlayerId: "holder", finalized: true }],
   }))).toEqual({ x: 9, z: 9 });
 });
 

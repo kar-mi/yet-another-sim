@@ -489,6 +489,7 @@ export type LogEntry = {
 export type TetherSource = {
   id: string;
   pos: Vec2;
+  from?: TetherOrbRef;
   spawnAt: number;
   finalizeAt: number;
   fireTimes: number[];

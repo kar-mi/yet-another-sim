@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { createWorld } from "../world";
 import { selectOrbLayout, clockwiseTetherOrder } from "../entities/orbLayout";
 import { baseRaid, byId, human, loadRaid, noMove, roster, runTicks } from "./helpers";
-import type { BlackHoleEntity, BlackHoleOrb, World } from "@model/types";
+import type { BlackHoleOrb, World } from "@model/types";
 
 const blackHole = {
   ref: "debug_black_hole_mitigation",
@@ -93,19 +93,6 @@ test("hazard expires after its entity lifetime", () => {
   expect(expired.hazards).toHaveLength(0);
 });
 
-test("blackHole entities seed eleven deterministic orbs", () => {
-  const raid = loadRaid({
-    ...baseRaid,
-    entities: [{ id: "black-hole", kind: "blackHole", combos: blackHoleCombos, radius: 1, duration: 2 }],
-  });
-
-  const a = createWorld(raid, 123);
-  const b = createWorld(raid, 123);
-
-  expect((a.entities[0] as BlackHoleEntity).orbs).toHaveLength(11);
-  expect(a.entities).toEqual(b.entities);
-});
-
 test("tether_source from a blackHole resolves to the order-th orb clockwise from the orderFrom boss", () => {
   const raid = loadRaid({
     ...baseRaid,
@@ -125,10 +112,4 @@ test("tether_source from a blackHole resolves to the order-th orb clockwise from
   const tethers = selectOrbLayout(blackHoleCombos, 123).orbs.filter(orb => orb.tether).map(orb => orb.pos);
   const expected = clockwiseTetherOrder(tethers, { x: 0, z: 18 })[1];
   expect(world.tetherSources.find(ts => ts.id === "orb-tether")!.pos).toEqual(expected);
-});
-
-test("schema requires exactly one of orbs or combos", () => {
-  const entity = { id: "black-hole", kind: "blackHole", radius: 1, duration: 2 };
-  expect(() => loadRaid({ ...baseRaid, entities: [entity] })).toThrow("exactly one of orbs or combos");
-  expect(() => loadRaid({ ...baseRaid, entities: [{ ...entity, orbs: [{ pos: [0, 0] }], combos: blackHoleCombos }] })).toThrow("exactly one of orbs or combos");
 });

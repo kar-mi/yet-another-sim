@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { EntityRef, RaidEntityKind } from "@model/types";
+import { TRIO_ELEMENTS, trioCrystalId, type EntityRef, type RaidEntityKind } from "@model/types";
 import type { BotSolversSchema } from "./raidSchemaBotSolvers";
 import { EventIdSchema, Vec2Schema } from "./raidSchemaPrimitives";
 
@@ -60,7 +60,7 @@ export function indexEntities(defs: EntityDefs): { byId: Map<string, EntityInfo>
   const byId = new Map<string, EntityInfo>();
   const issues: EntityIssue[] = [];
   defs.forEach((def, i) => {
-    const ids = def.kind === "crystalTrio" ? ["crystal-wind", "crystal-fire", "crystal-water"] : [def.id];
+    const ids = def.kind === "crystalTrio" ? TRIO_ELEMENTS.map(trioCrystalId) : [def.id];
     for (const id of ids) {
       if (byId.has(id)) issues.push({ path: ["entities", i, "id"], message: `duplicate entity id "${id}"` });
       byId.set(id, {

@@ -2,7 +2,7 @@ import type { Vec2 } from "@shared/math";
 import { add, sub, scale, normalize, length, dot } from "@shared/math";
 import { cos, sin } from "@shared/dmath";
 import type { FrameRef, GenericSolverRule, Player, World } from "@model/types";
-import { entityPosition } from "../entities/lookup";
+import { activeTetherAt, entityPosition } from "../entities/lookup";
 import { pointInShape } from "../shapes";
 import { urgentSlot } from "@status";
 import { aoeCanHitPlayer } from "../systems/helpers";
@@ -344,8 +344,7 @@ function tetherState(
 ): TetherState | undefined {
   const source = entityPosition(world, spec);
   if (!source) return undefined;
-  const tether = world.tetherSources.find(ts =>
-    !ts.finalized && ts.pos.x === source.x && ts.pos.z === source.z);
+  const tether = activeTetherAt(world, spec);
   if (!tether?.tetheredPlayerId) return undefined;
   if (tether.tetheredPlayerId === player.id) return { source, held: true };
   const endpoint = world.players.find(p => p.id === tether.tetheredPlayerId)?.pos;

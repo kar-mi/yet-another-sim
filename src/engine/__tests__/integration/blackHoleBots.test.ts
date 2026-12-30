@@ -5,9 +5,13 @@ import { genericFrameNorth, genericSolverWaypoint, TETHER_SOURCE_PULL } from "..
 import { applyBotPatterns, loadBotPatterns, loadRaid } from "../../schema/raidLoader";
 import { pointInShape } from "../../shapes";
 import { createWorld } from "../../world";
-import { requireEntity, tetherOrbPositions } from "../../entities/lookup";
+import { activeTetherAt, requireEntity, tetherOrbPositions } from "../../entities/lookup";
 import { clockwiseTetherOrder } from "../../entities/orbLayout";
 import { byId, runTicksWithComputedBotIntents } from "../helpers";
+
+const raidData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole.yaml").text()) as { events: Array<{ id: string; time: number; telegraph: number; damage: number; targetMode: string }> };
+const botData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole-bots.yaml").text()) as { solvers: { generic: Array<{ when?: { mechanic?: string } }> } };
+const raid = applyBotPatterns(loadRaid(raidData), loadBotPatterns(botData));
 
 function polarWorld(origin: { x: number; z: number }, north: { x: number; z: number }, dist: number, angleDeg: number) {
   const right = { x: north.z, z: -north.x };
@@ -27,10 +31,7 @@ function pullTowardSource(aim: { x: number; z: number }, source: { x: number; z:
   return dist <= TETHER_SOURCE_PULL ? source : add(aim, scale(normalize(toSource), TETHER_SOURCE_PULL));
 }
 
-test("black-hole raid and bot companion load with resolved tether frame positions", async () => {
-  const raidData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole.yaml").text());
-  const botData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole-bots.yaml").text());
-  const raid = applyBotPatterns(loadRaid(raidData), loadBotPatterns(botData));
+test("black-hole raid and bot companion load with resolved tether frame positions", () => {
   const world = createWorld(raid, 1);
 
   expect(raid.botPatterns).toBe("black-hole-bots");
@@ -40,9 +41,7 @@ test("black-hole raid and bot companion load with resolved tether frame position
   expect(world.pendingTethers.filter(tether => tether.id.startsWith("black-hole-2-laser"))).toHaveLength(3);
 });
 
-test("Thunder III tankbusters are two closest-target hits three seconds apart", async () => {
-  const raidData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole.yaml").text()) as { events: Array<{ id: string; time: number; telegraph: number; damage: number; targetMode: string }> };
-  const botData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole-bots.yaml").text()) as { solvers: { generic: Array<{ when?: { mechanic?: string } }> } };
+test("Thunder III tankbusters are two closest-target hits three seconds apart", () => {
   const events = raidData.events.filter((event: { id: string }) => event.id.startsWith("thunder-iii-tb-"));
 
   expect(events.map((event: { id: string; time: number; telegraph: number; damage: number; targetMode: string }) => ({
@@ -63,12 +62,8 @@ test("Thunder III tankbusters are two closest-target hits three seconds apart", 
   expect(thunderRules.map(rule => rule.when!.mechanic!)).toEqual(events.map(event => event.id));
 });
 
-test("Black Hole tether order is locked clockwise from Kefka at spawn and survives a mid-resolution teleport", async () => {
+test("Black Hole tether order is locked clockwise from Kefka at spawn and survives a mid-resolution teleport", () => {
   for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
-    const raidData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole.yaml").text());
-    const botData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole-bots.yaml").text());
-    const raid = applyBotPatterns(loadRaid(raidData), loadBotPatterns(botData));
-
     const atSpawn = runTicksWithComputedBotIntents(createWorld(raid, seed), Math.ceil(68.2 * 60));
     const kefkaAtSpawn = atSpawn.bosses.find(b => b.id === "bigkefka")!.pos;
     const physical = tetherOrbPositions(requireEntity(atSpawn.entities, "black-hole-2", "blackHole"));
@@ -80,21 +75,15 @@ test("Black Hole tether order is locked clockwise from Kefka at spawn and surviv
   }
 });
 
-test("black-hole bots survive the first Slap Happy side cleave", async () => {
-  const raidData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole.yaml").text());
-  const botData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole-bots.yaml").text());
-  const raid = applyBotPatterns(loadRaid(raidData), loadBotPatterns(botData));
+test("black-hole bots survive the first Slap Happy side cleave", () => {
   const world = runTicksWithComputedBotIntents(createWorld(raid, 1), Math.ceil(31.1 * 60));
 
   expect(world.status).toBe("running");
   expect(world.players.every(player => player.alive)).toBe(true);
 });
 
-test("center-based Kefka-oriented safe-spots keep the party clear of every Slap Happy cleave, all seeds", async () => {
+test("center-based Kefka-oriented safe-spots keep the party clear of every Slap Happy cleave, all seeds", () => {
   for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
-    const raidData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole.yaml").text());
-    const botData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole-bots.yaml").text());
-    const raid = applyBotPatterns(loadRaid(raidData), loadBotPatterns(botData));
     const world = runTicksWithComputedBotIntents(createWorld(raid, seed), Math.ceil(136 * 60));
 
     const slapHits = world.log.filter(e => e.mechanic === "Slap Happy" && e.event === "hit");
@@ -103,10 +92,7 @@ test("center-based Kefka-oriented safe-spots keep the party clear of every Slap 
   }
 });
 
-test("a tank mid laser-soak keeps soaking through tb-4 instead of baiting the tank buster", async () => {
-  const raidData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole.yaml").text());
-  const botData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole-bots.yaml").text());
-  const raid = applyBotPatterns(loadRaid(raidData), loadBotPatterns(botData));
+test("a tank mid laser-soak keeps soaking through tb-4 instead of baiting the tank buster", () => {
   const world = runTicksWithComputedBotIntents(createWorld(raid, 1), Math.ceil(49.1 * 60));
 
   const mtTarget = genericSolverWaypoint(byId(world, "mt"), world);
@@ -118,10 +104,7 @@ test("a tank mid laser-soak keeps soaking through tb-4 instead of baiting the ta
   expect(otTarget).not.toEqual({ x: 7, z: 0 });
 });
 
-test("ot drags exdeath out toward Black Hole 1's 2nd tether ahead of tb-4", async () => {
-  const raidData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole.yaml").text());
-  const botData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole-bots.yaml").text());
-  const raid = applyBotPatterns(loadRaid(raidData), loadBotPatterns(botData));
+test("ot drags exdeath out toward Black Hole 1's 2nd tether ahead of tb-4", () => {
   const world = runTicksWithComputedBotIntents(createWorld(raid, 1), Math.ceil(42 * 60));
 
   const north = genericFrameNorth([{ entity: "black-hole-1", index: 1 }], world)!;
@@ -134,11 +117,7 @@ test("ot drags exdeath out toward Black Hole 1's 2nd tether ahead of tb-4", asyn
   expect(genericSolverWaypoint(byId(world, thirdMember), world)).toEqual({ x: 0, z: 0 });
 });
 
-test("the party (tanks included) stays frozen on the LUM1 dodge spot through t=90.1, then tb-5's tank formation stands both tanks on exdeath's dragged position", async () => {
-  const raidData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole.yaml").text());
-  const botData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole-bots.yaml").text());
-  const raid = applyBotPatterns(loadRaid(raidData), loadBotPatterns(botData));
-
+test("the party (tanks included) stays frozen on the LUM1 dodge spot through t=90.1, then tb-5's tank formation stands both tanks on exdeath's dragged position", () => {
   let world = runTicksWithComputedBotIntents(createWorld(raid, 1), Math.ceil(90 * 60));
   expect(genericSolverWaypoint(byId(world, "mt"), world)).toEqual(byId(world, "mt").pos);
   expect(genericSolverWaypoint(byId(world, "ot"), world)).toEqual(byId(world, "ot").pos);
@@ -151,11 +130,7 @@ test("the party (tanks included) stays frozen on the LUM1 dodge spot through t=9
   expect(otTarget).toEqual(exdeath.pos);
 });
 
-test("everyone regroups at arena centre for ~2s right after each Black Hole spawns, even soakers", async () => {
-  const raidData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole.yaml").text());
-  const botData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole-bots.yaml").text());
-  const raid = applyBotPatterns(loadRaid(raidData), loadBotPatterns(botData));
-
+test("everyone regroups at arena centre for ~2s right after each Black Hole spawns, even soakers", () => {
   const duringWorld = runTicksWithComputedBotIntents(createWorld(raid, 1), Math.ceil(68.5 * 60));
   for (const id of ["mt", "r1", "m1", "h1"]) {
     expect(genericSolverWaypoint(byId(duringWorld, id), duringWorld)).toEqual({ x: 0, z: 0 });
@@ -167,21 +142,18 @@ test("everyone regroups at arena centre for ~2s right after each Black Hole spaw
   expect(firstMemberTarget).not.toEqual({ x: 0, z: 0 });
 });
 
+const firstOrb = { entity: "black-hole-2", order: 0 } as const;
 const DPS_SLOTS = ["r1", "r2", "m1", "m2"];
 function hasEffect(world: ReturnType<typeof createWorld>, id: string, name: string) {
   return byId(world, id).effects.some(e => e.name === name);
 }
 
-test("Black Hole tether handoff aims at the live source-holder midpoint, then steals the tether", async () => {
-  const raidData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole.yaml").text());
-  const botData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole-bots.yaml").text());
-  const raid = applyBotPatterns(loadRaid(raidData), loadBotPatterns(botData));
-
+test("Black Hole tether handoff aims at the live source-holder midpoint, then steals the tether", () => {
   const during = runTicksWithComputedBotIntents(createWorld(raid, 1), Math.ceil(76.1 * 60));
   const firstUntaggedDps = DPS_SLOTS.find(id => hasEffect(during, id, "First in Line") && hasEffect(during, id, "NonAccretion Duty"))!;
   const secondDps = DPS_SLOTS.find(id => hasEffect(during, id, "Second in Line"))!;
   const source = during.blackHoleTetherOrder["black-hole-2"]![0]!;
-  const tether = during.tetherSources.find(ts => !ts.finalized && ts.pos.x === source.x && ts.pos.z === source.z)!;
+  const tether = activeTetherAt(during, firstOrb)!;
   expect(tether.tetheredPlayerId).toBe(firstUntaggedDps);
 
   const holderId = tether.tetheredPlayerId;
@@ -190,47 +162,34 @@ test("Black Hole tether handoff aims at the live source-holder midpoint, then st
   expect(genericSolverWaypoint(byId(during, secondDps), during)).toEqual(scale(add(source, holder.pos), 0.5));
 
   const after = runTicksWithComputedBotIntents(during, Math.ceil((80.5 - during.time) * 60));
-  const stolen = after.tetherSources.find(ts => !ts.finalized && ts.pos.x === source.x && ts.pos.z === source.z)!;
+  const stolen = activeTetherAt(after, firstOrb)!;
   expect(stolen.tetheredPlayerId).toBe(secondDps);
 });
 
-test("fresh Black Hole tether holder's merged rule heads to final soak", async () => {
-  const raidData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole.yaml").text());
-  const botData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole-bots.yaml").text());
-  const raid = applyBotPatterns(loadRaid(raidData), loadBotPatterns(botData));
-
+test("fresh Black Hole tether holder's merged rule heads to final soak", () => {
   const world = runTicksWithComputedBotIntents(createWorld(raid, 1), Math.ceil(72 * 60));
   const firstUntaggedDps = DPS_SLOTS.find(id => hasEffect(world, id, "First in Line") && hasEffect(world, id, "NonAccretion Duty"))!;
   const source = world.blackHoleTetherOrder["black-hole-2"]![0]!;
-  const tether = world.tetherSources.find(ts => !ts.finalized && ts.pos.x === source.x && ts.pos.z === source.z)!;
+  const tether = activeTetherAt(world, firstOrb)!;
   expect(tether.tetheredPlayerId).toBe(firstUntaggedDps);
   expect(genericSolverWaypoint(byId(world, firstUntaggedDps), world)).toEqual(
     pullTowardSource(clockwiseSoakWorld(source), source),
   );
 });
 
-test("Black Hole tether holders stay stable after the handoff settles", async () => {
-  const raidData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole.yaml").text());
-  const botData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole-bots.yaml").text());
-  const raid = applyBotPatterns(loadRaid(raidData), loadBotPatterns(botData));
-
+test("Black Hole tether holders stay stable after the handoff settles", () => {
   const settled = runTicksWithComputedBotIntents(createWorld(raid, 1), Math.ceil(82.1 * 60));
-  const sources = settled.blackHoleTetherOrder["black-hole-2"]!;
-  const holders = sources.map(source =>
-    settled.tetherSources.find(ts => !ts.finalized && ts.pos.x === source.x && ts.pos.z === source.z)?.tetheredPlayerId);
+  const orders = [0, 1, 2] as const;
+  const holdersIn = (world: typeof settled) => orders.map(order => activeTetherAt(world, { entity: "black-hole-2", order })?.tetheredPlayerId);
+  const holders = holdersIn(settled);
   expect(holders.every(Boolean)).toBe(true);
 
   const beforeFire = runTicksWithComputedBotIntents(settled, Math.ceil((84.8 - settled.time) * 60));
-  expect(sources.map(source =>
-    beforeFire.tetherSources.find(ts => !ts.finalized && ts.pos.x === source.x && ts.pos.z === source.z)?.tetheredPlayerId,
-  )).toEqual(holders);
+  expect(holdersIn(beforeFire)).toEqual(holders);
 });
 
-test("Look Upon Me beams from bigkefka toward arena centre, and the party dodges both it and Damning Edict 2 for any teleport/bait outcome", async () => {
+test("Look Upon Me beams from bigkefka toward arena centre, and the party dodges both it and Damning Edict 2 for any teleport/bait outcome", () => {
   for (const seed of [1, 2, 3, 4, 5]) {
-    const raidData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole.yaml").text());
-    const botData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole-bots.yaml").text());
-    const raid = applyBotPatterns(loadRaid(raidData), loadBotPatterns(botData));
     const world = runTicksWithComputedBotIntents(createWorld(raid, seed), Math.ceil(87 * 60));
 
     const kefka = world.bosses.find(b => b.id === "bigkefka")!;
@@ -254,11 +213,8 @@ test("Look Upon Me beams from bigkefka toward arena centre, and the party dodges
   }
 });
 
-test("the wave-10 soloer's Look Upon Me 2 edge dodge clears the line for any teleport outcome", async () => {
+test("the wave-10 soloer's Look Upon Me 2 edge dodge clears the line for any teleport outcome", () => {
   for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
-    const raidData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole.yaml").text());
-    const botData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole-bots.yaml").text());
-    const raid = applyBotPatterns(loadRaid(raidData), loadBotPatterns(botData));
     const world = runTicksWithComputedBotIntents(createWorld(raid, seed), Math.ceil(147 * 60));
 
     const lookUponMe = world.active.find(m => m.id === "look-upon-me-2");
@@ -275,11 +231,7 @@ test("the wave-10 soloer's Look Upon Me 2 edge dodge clears the line for any tel
   }
 }, 30_000);
 
-test("Damning Edict 2 dodge survives chaos's facing landing parallel/antiparallel to bigkefka's", async () => {
-  const raidData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole.yaml").text());
-  const botData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole-bots.yaml").text());
-  const raid = applyBotPatterns(loadRaid(raidData), loadBotPatterns(botData));
-
+test("Damning Edict 2 dodge survives chaos's facing landing parallel/antiparallel to bigkefka's", () => {
   for (const chaosFacing of [0, Math.PI]) {
     const base = createWorld(raid, 1);
     base.time = 87;
@@ -297,11 +249,7 @@ test("Damning Edict 2 dodge survives chaos's facing landing parallel/antiparalle
   }
 });
 
-test("the party's post-Edict dodge spot doesn't jitter when chaos re-faces after t=89", async () => {
-  const raidData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole.yaml").text());
-  const botData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole-bots.yaml").text());
-  const raid = applyBotPatterns(loadRaid(raidData), loadBotPatterns(botData));
-
+test("the party's post-Edict dodge spot doesn't jitter when chaos re-faces after t=89", () => {
   const targetsByChaosFacing = [0, Math.PI / 2, Math.PI].map(chaosFacing => {
     const base = createWorld(raid, 1);
     base.time = 89.5;
@@ -321,11 +269,8 @@ test("the party's post-Edict dodge spot doesn't jitter when chaos re-faces after
   }
 });
 
-test("Black Hole tether assignments resolve correctly from debuffs regardless of which dps gets Accretion Duty", async () => {
+test("Black Hole tether assignments resolve correctly from debuffs regardless of which dps gets Accretion Duty", () => {
   for (const seed of [1, 5]) {
-    const raidData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole.yaml").text());
-    const botData = Bun.YAML.parse(await Bun.file("raids/dancing-mad-ultimate/black-hole-bots.yaml").text());
-    const raid = applyBotPatterns(loadRaid(raidData), loadBotPatterns(botData));
     let world = runTicksWithComputedBotIntents(createWorld(raid, seed), Math.ceil(18 * 60));
 
     const hasDebuff = (id: string, name: string) => byId(world, id).effects.some(e => e.name === name);

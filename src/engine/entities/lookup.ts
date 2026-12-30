@@ -1,4 +1,4 @@
-import type { BlackHoleEntity, EntityRef, RaidEntity, RaidEntityKind, RaidEntityOf, World } from "@model/types";
+import type { BlackHoleEntity, EntityRef, RaidEntity, RaidEntityKind, RaidEntityOf, TetherOrbRef, TetherSource, World } from "@model/types";
 import type { Vec2 } from "@shared/math";
 
 export function requireEntity<K extends RaidEntityKind>(entities: readonly RaidEntity[], id: string, kind: K): RaidEntityOf<K> {
@@ -17,4 +17,9 @@ export function entityPosition(world: World, ref: EntityRef): Vec2 | undefined {
   if (!entity) return undefined;
   if (entity.kind !== "blackHole") return entity.pos;
   return ref.index === undefined ? undefined : tetherOrbPositions(entity)[ref.index];
+}
+
+export function activeTetherAt(world: World, { entity, order }: TetherOrbRef): TetherSource | undefined {
+  return world.tetherSources.find(tether =>
+    !tether.finalized && tether.from?.entity === entity && tether.from.order === order);
 }

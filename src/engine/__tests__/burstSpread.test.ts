@@ -119,12 +119,7 @@ test("burstSpread followUp originEntity targets by crystal distance", () => {
   const raid = loadRaid({
     ...baseRaid,
     players: roster({ mt: { spawn: [0, 0] }, ot: { spawn: [1, 0] }, h1: { spawn: [10, 0] }, h2: { spawn: [14, 0] } }),
-    entities: [
-      { id: "crystal-wind", kind: "crystal", element: "wind", pos: [0, 10] },
-      { id: "crystal-fire", kind: "crystal", element: "fire", pos: [10, 0] },
-      { id: "crystal-water", kind: "crystal", element: "water", pos: [0, -10] },
-      { id: "crystal-earth", kind: "crystal", element: "earth", pos: [-10, 0] },
-    ],
+    entities: [{ id: "crystal-fire", kind: "crystal", element: "fire", pos: [10, 0] }],
     events: [{
       type: "apply_effect", t: 0, name: "DT", players: ["mt"],
       applyEffect: {
@@ -147,12 +142,7 @@ test("burstSpread originEntity followUp resolves one second after the self burst
   const raid = loadRaid({
     ...baseRaid,
     players: roster({ mt: { spawn: [0, 0] }, h1: { spawn: [10, 0] } }),
-    entities: [
-      { id: "crystal-wind", kind: "crystal", element: "wind", pos: [0, 10] },
-      { id: "crystal-fire", kind: "crystal", element: "fire", pos: [10, 0] },
-      { id: "crystal-water", kind: "crystal", element: "water", pos: [0, -10] },
-      { id: "crystal-earth", kind: "crystal", element: "earth", pos: [-10, 0] },
-    ],
+    entities: [{ id: "crystal-fire", kind: "crystal", element: "fire", pos: [10, 0] }],
     events: [{
       type: "apply_effect", t: 0, name: "DT", players: ["mt"],
       applyEffect: {
@@ -185,12 +175,7 @@ test("burstSpread followUp originEntity: two carriers fire one shared set of cou
       mt: { spawn: [0, -9] }, ot: { spawn: [10, 0] }, h1: { spawn: [0, -8] },
       h2: { spawn: [12, 0] }, r1: { spawn: [0, 12] }, r2: { spawn: [-12, 0] },
     }),
-    entities: [
-      { id: "crystal-wind", kind: "crystal", element: "wind", pos: [0, 10] },
-      { id: "crystal-fire", kind: "crystal", element: "fire", pos: [10, 0] },
-      { id: "crystal-water", kind: "crystal", element: "water", pos: [0, -10] },
-      { id: "crystal-earth", kind: "crystal", element: "earth", pos: [-10, 0] },
-    ],
+    entities: [{ id: "crystal-water", kind: "crystal", element: "water", pos: [0, -10] }],
     events: [{
       type: "apply_effect", t: 0, name: "DT", players: ["mt", "ot"],
       applyEffect: {

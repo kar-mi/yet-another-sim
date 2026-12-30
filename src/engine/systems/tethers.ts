@@ -66,6 +66,7 @@ export function resolveTethers(ctx: TickContext): {
       tetherSources.push({
         id: pt.id,
         pos,
+        from: pt.from,
         spawnAt: pt.t,
         finalizeAt: pt.t + pt.finalizeAfter,
         fireTimes: (pt.fireOffsets ?? [pt.finalizeAfter]).map(offset => pt.t + offset),
