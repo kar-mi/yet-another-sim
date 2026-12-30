@@ -211,6 +211,12 @@ is **strictly render-only**:
   correction is a hard snap when divergence exceeds `SNAP_THRESHOLD` (teleport, forced
   march, respawn).
 
+`TargetPredictor` (`src/client/targetPredictor.ts`) does the same for target swaps. The drawn
+target is the latest authoritative `targetBossId` cycled once per swap that was sent but not yet
+seen in an applied frame, using the engine's own `nextTargetBossId`. Counting unapplied swaps keeps
+rapid presses from flicking back to an older target. A swap that never comes back (dropped, or
+merged with another in one server tick) expires after a second.
+
 ## Tests that lock this in
 
 | Test | Guarantee |
