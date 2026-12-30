@@ -1,6 +1,7 @@
 import type { Player, World, WaymarkId } from "@model/types";
 import { minimapProjection, projectMinimap, type MinimapProjection } from "./minimapProjection";
 import type { WorldRenderKeys } from "../worldRenderKeys";
+import { svg } from "./dom";
 
 const COLORS: Record<WaymarkId, string> = {
   A: "#f24040", "1": "#f24040",
@@ -11,12 +12,6 @@ const COLORS: Record<WaymarkId, string> = {
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 4;
 const ZOOM_STEP = 0.5;
-
-function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}): SVGElementTagNameMap[K] {
-  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, String(value));
-  return el;
-}
 
 export class Minimap {
   readonly element = document.createElement("div");

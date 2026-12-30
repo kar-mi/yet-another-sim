@@ -118,14 +118,15 @@ None of these change the timeline: casts still resolve on schedule, and damage i
 
 ## Control the pull
 
-The playback controls sit under the raid selector, and only the host may use them.
+The playback controls sit under the raid selector, and only the host may use them. They are
+icon buttons; hover one to see its name.
 
-| Button | What it does |
-|---|---|
-| **START** / **PLAY** | Begins the pull, or resumes a paused one. Shows `START` in the waiting lobby and whenever the raid is stopped. |
-| **PAUSE** | Freezes the simulation where it is. |
-| **STOP** | Ends the pull, freezes the world, and saves the recording. |
-| **RESTART** | Runs the encounter again from time zero with a fresh seed. |
+| Icon | Button | What it does |
+|---|---|---|
+| Triangle | **START** / **PLAY** | Begins the pull, or resumes a paused one. Named `START` in the waiting lobby and whenever the raid is stopped. |
+| Two bars | **PAUSE** | Freezes the simulation where it is. |
+| Square | **STOP** | Ends the pull, freezes the world, and saves the recording. |
+| Circular arrow | **RESTART** | Runs the encounter again from time zero with a fresh seed. |
 
 `PLAY` cannot resume a *finished* pull — once the timeline runs out the host must use `RESTART`.
 
